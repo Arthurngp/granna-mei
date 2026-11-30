@@ -21,8 +21,8 @@ Painel ligado ao banco. Há dois modos:
 - **Demonstração:** botão "Ver uma demonstração" na tela de entrar. Conta de exemplo que vive só no
   navegador (`src/lib/seed.ts`) e nunca toca o banco.
 
-Variáveis: copie `.env.example` para `.env.local` e preencha a chave anon. No Coolify elas entram
-no build (`VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY`).
+Variáveis: copie `.env.example` para `.env.local` e preencha a chave anon. Na imagem de produção, as `VITE_*`
+entram no build pelas variáveis do repositório no GitHub (ver "Publicar").
 
 Banco: `supabase/migrations/`. Cada cliente só enxerga as próprias linhas (RLS em todas as tabelas),
 a assinatura só é gravada pelo servidor e conta bloqueada lê mas não grava.
@@ -40,5 +40,20 @@ a assinatura só é gravada pelo servidor e conta bloqueada lê mas não grava.
 - Paleta em `src/styles.css` (`:root`), a partir do índigo `#292D54`.
 
 ## Publicar
+
+**Nada compila na VPS**: site, painel e admin desde 2026-11-30; o servidor troca para imagem na madrugada seguinte (confira o tipo do app
+`granninha` no Coolify: `dockerimage` já trocou, `dockerfile` ainda compila). São 4 apps: servidor (`server/`), painel (raiz), admin
+(`admin/`) e site (`site/`).
+
+1. **Merge na `main` não publica.** Ele só dispara o GitHub Actions (`.github/workflows/imagens.yml`), que monta e guarda no ghcr.io a
+   imagem de cada app cujos arquivos mudaram (`ghcr.io/arthurngp/granninha-<app>:sha-<7>`). As `VITE_*` (públicas) vêm das variáveis do
+   repositório; segredo nenhum entra na imagem (as chaves do servidor são variáveis de execução no Coolify).
+2. **Publicar** é `python3 scripts/infra/publicar.py <servidor|admin|painel|site> [--tag sha-xxxxxxx]`: acha a imagem, troca a versão do app
+   no Coolify (que só baixa e liga), confere e volta sozinho para a anterior se não subir. Rollback é o mesmo comando com a tag antiga.
+3. O servidor atende o WhatsApp: a troca deixa ele alguns segundos fora e mensagem nesse intervalo pode se perder. Publicar o servidor só de
+   madrugada.
+
+Os apps antigos do Coolify (`granna-mei-site`, `granna-mei-painel`, `granna-mei-admin`) estão parados e com `git_branch` inexistente:
+**nunca religar nem redeployar**, porque recompilariam na VPS, que travou inteira por isso em 2026-11-28.
 
 `Dockerfile` + `nginx.conf` servem o build estático com fallback de rota para o `index.html`.
