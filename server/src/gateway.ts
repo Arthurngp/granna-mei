@@ -132,6 +132,12 @@ export async function desvincularSessao(): Promise<void> {
   if (!r.ok) throw new Error(`gateway logout ${r.status}: ${(await r.text()).slice(0, 200)}`)
 }
 
+/** Sobe de novo uma sessão parada (STOPPED). A credencial continua no gateway, então volta sem QR. Ver vigia-whatsapp.ts. */
+export async function iniciarSessao(): Promise<void> {
+  const r = await fetch(`${base()}/api/sessions/${sessao()}/start`, { method: 'POST', headers: cabecalhos(), body: '{}', signal: AbortSignal.timeout(15_000) })
+  if (!r.ok) throw new Error(`gateway start ${r.status}: ${(await r.text()).slice(0, 200)}`)
+}
+
 /** QR para parear o chip. Sem QR quando já está conectado. */
 export async function qrDaSessao(): Promise<{ conectado: boolean; imagem: string | null; estado: string; numero: string | null }> {
   const st = await statusSessao()
