@@ -11,8 +11,8 @@ o container), confere se subiu e, se NÃO subir, volta sozinho para a versão an
 
 Apps: servidor, admin, painel, site. Precisa de `gh` logado e COOLIFY_URL/COOLIFY_API_TOKEN (ambiente ou ~/.zshrc).
 
-NUNCA religar nem redeployar os apps antigos (granna-mei-site, granna-mei-painel, granna-mei-admin, e o "granninha" do servidor quando for
-trocado): estão parados e com git_branch inexistente de propósito. Ligar de novo recompilaria na VPS compartilhada, que travou inteira por
+NUNCA religar nem redeployar os apps antigos (granna-mei-site, granna-mei-painel, granna-mei-admin, e o "granninha" do servidor, trocado
+em 2026-12-05): estão parados e com git_branch inexistente de propósito. Ligar de novo recompilaria na VPS compartilhada, que travou inteira por
 causa disso em 2026-11-28.
 
 O servidor atende o WhatsApp: a troca de container deixa ele 10 a 30 segundos fora, e mensagem que chega nessa janela pode se perder (o
@@ -136,7 +136,7 @@ def trocar(uuid, app, tag):
     s, r = api("PATCH", "/applications/" + uuid, {"docker_registry_image_tag": tag})
     if s >= 300:
         return False, "não consegui gravar a tag (%s %s)" % (s, r)
-    s, r = api("GET", "/deploy?uuid=%s&force=true" % uuid)
+    s, r = api("POST", "/deploy?uuid=%s&force=true" % uuid)  # a Coolify passou a exigir POST aqui (405 com GET, em 2026-12-05)
     if s >= 300 or not isinstance(r, dict) or not r.get("deployments"):
         return False, "o Coolify recusou o deploy (%s %s)" % (s, r)
     deploy = r["deployments"][0]["deployment_uuid"]
