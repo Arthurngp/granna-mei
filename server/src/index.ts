@@ -10,7 +10,8 @@ import './env.ts'
 import { sb } from './banco.ts'
 import { ligarSimulador, rotaAdmin } from './admin.ts'
 import { bloquearAtrasadas, rotaCobranca } from './cobranca.ts'
-import { assinaturaValida, conferirNumero, digitando, enviarTexto, marcarLidas, reagir, statusSessao } from './gateway.ts'
+import { assinaturaValida, conferirNumero, digitando, enviarTexto, iniciarSessao, marcarLidas, reagir, statusSessao } from './gateway.ts'
+import { novoEstado as novoVigia, vigiar } from './vigia-whatsapp.ts'
 import { excluirVencidas, soltarNumerosDeExcluidas } from './excluir.ts'
 import { agrupar, ESPERA_MAX_MS, esperaMs, RAJADA_MAX, type Unidade } from './rajada.ts'
 import { hojeSP, marcarColunaEventoFaltando, NA_FILA, processar, registrarChegada, semColunaEvento, type EventoGateway } from './granninha.ts'
@@ -39,6 +40,8 @@ const emVoo = new Set<string>()
 
 // Uma fila por número: duas mensagens seguidas do mesmo cliente são tratadas na ordem em que chegaram.
 const filas = new Map<string, Promise<void>>()
+/** Religadas automáticas da sessão do WhatsApp (vigia-whatsapp.ts); aparece no /saude. */
+const vigia = novoVigia()
 function enfileirar(chave: string, tarefa: () => Promise<void>) {
   const anterior = filas.get(chave) ?? Promise.resolve()
   const proxima = anterior.then(tarefa, tarefa).finally(() => {
@@ -420,7 +423,7 @@ export function iniciar(porta = PORTA) {
           sb.from('mensagens').select('id', { count: 'exact', head: true }).gte('criado_em', desde).eq('status', 'erro'),
         ])
         res.writeHead(200, { 'Content-Type': 'application/json' }).end(
-          JSON.stringify({ ok: true, whatsapp: wa, ia: { ...estadoIA(), sonda: estadoSonda() }, mensagens_24h: hoje.count ?? null, erros_24h: falhas.count ?? null, erros_envio_desde_inicio: erros, ultima_mensagem: ultimaMensagem, fila: filas.size,
+          JSON.stringify({ ok: true, whatsapp: wa, ia: { ...estadoIA(), sonda: estadoSonda() }, mensagens_24h: hoje.count ?? null, erros_24h: falhas.count ?? null, erros_envio_desde_inicio: erros, ultima_mensagem: ultimaMensagem, fila: filas.size, vigia,
             avisos: { modo: estadoAvisos.modo, ultimo_ciclo: estadoAvisos.ultimoCiclo, enviados_desde_inicio: estadoAvisos.enviados, falhas_desde_inicio: estadoAvisos.falhas, ultimo_erro: estadoAvisos.ultimoErro,
               reposicao_fixas: { modo: estadoReposicao.modo, ultimo_ciclo: estadoReposicao.ultimoCiclo, fixas_lidas: estadoReposicao.fixasLidas, criadas_desde_inicio: estadoReposicao.criadasDesdeInicio, ultimo_erro: estadoReposicao.ultimoErro },
               resumo_diario: { modo: estadoResumo.modo, ultimo_ciclo: estadoResumo.ultimoCiclo, enviados_desde_inicio: estadoResumo.enviados, falhas_desde_inicio: estadoResumo.falhas, ultimo_erro: estadoResumo.ultimoErro },
@@ -481,6 +484,9 @@ export function iniciar(porta = PORTA) {
     try {
       const wa = await statusSessao().catch((e) => ({ estado: 'gateway fora: ' + (e as Error).message.slice(0, 80), numero: null }))
       await sb.from('granninha_saude').upsert({ id: 1, whatsapp_estado: wa.estado, whatsapp_numero: wa.numero, fila: filas.size, atualizado_em: new Date().toISOString() })
+      // O gateway desiste da sessão depois de 3 tentativas em ~10 s e fica parado até alguém mandar start (ver vigia-whatsapp.ts).
+      const v = await vigiar(vigia, wa.estado, Date.now(), iniciarSessao)
+      if (v) console.error('[vigia]', v)
       // Antes do alerta, para ele já enxergar o que a sonda descobriu neste minuto (IA sem crédito sem ninguém ter escrito).
       try {
         const s = await sondarIA()
