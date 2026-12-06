@@ -369,6 +369,18 @@ const NAO_CONSULTA = [
   'desfazer',
   'aluguel 900 todo dia 10',
   'gastei 12,50 hoje',
+  // Mês pelo nome caía em "mes" e respondia o mês ATUAL (achado em 2026-12-06).
+  'qual foi meu faturamento de novembro?',
+  'resumo de novembro',
+  'quanto gastei no mês de outubro?',
+  'Quanto entrou no mês de novembro?',
+  'saldo de novembro',
+  'como estou em outubro?',
+  // Pedido de lista recebia o total do período.
+  'quais contas eu paguei esse mês?',
+  'o que eu lancei hoje?',
+  'me mostra meus lançamentos de hoje',
+  'quem me pagou essa semana?',
 ]
 for (const frase of NAO_CONSULTA) {
   caso(`NÃO trata como consulta: "${frase}"`, () => assert.equal(reconhecer(frase), null))
