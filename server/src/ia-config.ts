@@ -17,7 +17,7 @@ import { env } from './env.ts'
 
 export type Tarefa = 'interpretacao' | 'documento' | 'ajuda' | 'resposta' | 'audio'
 export const TAREFAS: { id: Tarefa; rotulo: string; detalhe: string }[] = [
-  { id: 'interpretacao', rotulo: 'Entender a mensagem', detalhe: 'Lê o que a pessoa escreveu e monta o registro (a tarefa mais importante).' },
+  { id: 'interpretacao', rotulo: 'Entender a mensagem', detalhe: 'Lê o que a pessoa escreveu e monta o registro (a tarefa mais importante). Também entende a configuração feita pela conversa.' },
   { id: 'documento', rotulo: 'Ler comprovante, foto e PDF', detalhe: 'Precisa enxergar imagem.' },
   { id: 'ajuda', rotulo: 'Responder dúvidas de uso', detalhe: 'O que a Granninha faz e como usar.' },
   { id: 'resposta', rotulo: 'Responder perguntas sobre os números', detalhe: 'Quanto sobrou, o que vence, resumo.' },
@@ -42,8 +42,25 @@ export const fabricaDe = (t: Tarefa) => (t === 'audio' ? MODELO_AUDIO_FABRICA : 
 /** Nome do esquema JSON pedido à IA → tarefa. Qualquer nome desconhecido é tratado como "entender a mensagem". */
 export const tarefaDeEsquema = (nome: string): Tarefa => (nome === 'documento' ? 'documento' : nome === 'ajuda' ? 'ajuda' : nome === 'resposta' ? 'resposta' : 'interpretacao')
 
-/** Nome de modelo aceitável (nunca vira comando: só letras, números e . _ : / -). */
-export const MODELO_VALIDO = /^[A-Za-z0-9][A-Za-z0-9._:/-]{1,79}$/
+/** Nome de modelo aceitável (nunca vira comando: só letras, números e . _ : / -), com o esforço de raciocínio opcional no fim ("gpt-5.4@high"). */
+export const MODELO_VALIDO = /^[A-Za-z0-9][A-Za-z0-9._:/-]{1,79}(@(low|medium|high))?$/
+
+/**
+ * Esforço de raciocínio escolhido no admin. Fica gravado como sufixo do modelo ("gpt-5.4@high") para não precisar de coluna nova; sem sufixo = "low", o de sempre.
+ * O sufixo NUNCA vai no campo `model` da OpenAI: ela recusaria o nome, e a recusa de modelo cai em silêncio no de fábrica.
+ */
+export const ESFORCOS = ['low', 'medium', 'high'] as const
+export type Esforco = (typeof ESFORCOS)[number]
+export function separar(modelo: string): { base: string; esforco?: Esforco } {
+  const m = /^(.*)@(low|medium|high)$/.exec(modelo)
+  return m ? { base: m[1], esforco: m[2] as Esforco } : { base: modelo }
+}
+/** Nome válido E, se tiver esforço, num modelo que aceita raciocínio (gpt-5.x / série o da OpenAI). */
+export function modeloAceito(modelo: string): boolean {
+  if (!MODELO_VALIDO.test(modelo)) return false
+  const { base, esforco } = separar(modelo)
+  return !esforco || (provedorDoModelo(base) === 'openai' && aceitaRaciocinio(base))
+}
 
 /** Quem está sendo atendido agora: assim cada chamada de IA sabe de qual cliente é, sem passar o id por todas as funções. */
 export const contextoIA = new AsyncLocalStorage<{ userId: string }>()
@@ -139,11 +156,11 @@ async function ler(): Promise<Config> {
   ])
   const cfg: Config = { global: {}, cliente: new Map(), chaves: {} }
   if (g.error) avisar('config_ia_modelo', g.error)
-  else for (const l of g.data ?? []) if (TAREFAS_IDS.includes(l.tarefa as Tarefa) && MODELO_VALIDO.test(l.modelo)) cfg.global[l.tarefa as Tarefa] = l.modelo
+  else for (const l of g.data ?? []) if (TAREFAS_IDS.includes(l.tarefa as Tarefa) && modeloAceito(l.modelo)) cfg.global[l.tarefa as Tarefa] = l.modelo
   if (c.error) avisar('ia_modelo_cliente', c.error)
   else
     for (const l of c.data ?? []) {
-      if (!TAREFAS_IDS.includes(l.tarefa as Tarefa) || !MODELO_VALIDO.test(l.modelo)) continue
+      if (!TAREFAS_IDS.includes(l.tarefa as Tarefa) || !modeloAceito(l.modelo)) continue
       const m = cfg.cliente.get(l.user_id) ?? {}
       m[l.tarefa as Tarefa] = l.modelo
       cfg.cliente.set(l.user_id, m)
@@ -175,7 +192,8 @@ export async function modeloDe(tarefa: Tarefa): Promise<string> {
   const uid = contextoIA.getStore()?.userId
   const m = (uid && cfg.cliente.get(uid)?.[tarefa]) || cfg.global[tarefa] || fabricaDe(tarefa)
   // Áudio só existe na OpenAI: um modelo Claude gravado para áudio é ignorado (nunca chega a uma chamada que não pode funcionar).
-  return tarefa === 'audio' && provedorDoModelo(m) === 'anthropic' ? fabricaDe(tarefa) : m
+  // Áudio também não tem esforço de raciocínio: sufixo gravado ali é ignorado.
+  return tarefa === 'audio' && (provedorDoModelo(m) === 'anthropic' || separar(m).esforco) ? fabricaDe(tarefa) : m
 }
 
 /** A chave de API a usar: a cadastrada e ativa na tela (decifrada) ou, se não houver ou der qualquer problema, a do ambiente. */

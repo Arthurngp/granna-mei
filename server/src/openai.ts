@@ -1,6 +1,6 @@
 import { env } from './env.ts'
 import { jsonAnthropic } from './anthropic.ts'
-import { aceitaRaciocinio, chaveDaIA, fabricaDe, MODELO_AUDIO_FABRICA, MODELO_FABRICA, modeloDe, provedorDoModelo, tarefaDeEsquema } from './ia-config.ts'
+import { aceitaRaciocinio, chaveDaIA, fabricaDe, MODELO_AUDIO_FABRICA, MODELO_FABRICA, modeloDe, provedorDoModelo, separar, tarefaDeEsquema } from './ia-config.ts'
 import { classificarFalhaIA, ErroIA, registrarFalhaIA, registrarOkIA, valeTentarDeNovoIA, type TipoFalhaIA } from './ia-estado.ts'
 
 /** Modelos de FÁBRICA (o que vale sem nada configurado na aba Configurações do admin). O modelo de cada mensagem é resolvido em ia-config.ts. */
@@ -64,7 +64,8 @@ export async function chamadaMinimaIA(modelo: string = MODELO, chaveInformada?: 
     const r = await fetch(BASE + '/chat/completions', {
       method: 'POST',
       headers: { Authorization: `Bearer ${chave}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: modelo, ...(aceitaRaciocinio(modelo) ? { reasoning_effort: 'low' } : {}), max_completion_tokens: 32, messages: [{ role: 'user', content: 'ok' }] }),
+      // Testa com o MESMO esforço que vai ser gravado: um esforço que o modelo não aceita é recusado já ao salvar, e não cai em silêncio no de fábrica depois.
+      body: JSON.stringify({ model: separar(modelo).base, ...(aceitaRaciocinio(separar(modelo).base) ? { reasoning_effort: separar(modelo).esforco ?? 'low' } : {}), max_completion_tokens: 32, messages: [{ role: 'user', content: 'ok' }] }),
       signal: AbortSignal.timeout(20_000),
     })
     if (r.ok) {
@@ -131,14 +132,16 @@ export async function jsonEstruturado<T>(sistema: string, usuario: string | { ty
   const tarefa = tarefaDeEsquema(nome)
   const escolhido = await modeloDe(tarefa)
   const chamar = async (modelo: string) => {
+    // "gpt-5.4@high": o nome vai sem o sufixo e o sufixo vira o esforço de raciocínio (sem sufixo, "low", o de sempre).
+    const { base, esforco } = separar(modelo)
     // Modelo Claude: vai para a Anthropic (mesmo contrato de saída). Qualquer falha ali cai no modelo de fábrica da OpenAI, logo abaixo.
-    if (provedorDoModelo(modelo) === 'anthropic') return jsonAnthropic<T>(modelo, sistema, usuario as never, nome, esquema)
+    if (provedorDoModelo(base) === 'anthropic') return jsonAnthropic<T>(base, sistema, usuario as never, nome, esquema)
     const r = await pedir('/chat/completions', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        model: modelo,
-        ...(aceitaRaciocinio(modelo) ? { reasoning_effort: 'low' } : {}),
+        model: base,
+        ...(aceitaRaciocinio(base) ? { reasoning_effort: esforco ?? 'low' } : {}),
         messages: [
           { role: 'system', content: sistema },
           { role: 'user', content: usuario },
@@ -184,7 +187,7 @@ export async function transcrever(audio: Buffer, mime = 'audio/ogg'): Promise<{ 
   const escolhido = await modeloDe('audio')
   const enviar = (modelo: string) => {
     const form = new FormData()
-    form.append('model', modelo)
+    form.append('model', separar(modelo).base)
     form.append('language', 'pt')
     form.append('file', new Blob([new Uint8Array(audio)], { type: mime }), nomeDoAudio(mime))
     return pedir('/audio/transcriptions', { method: 'POST', body: form })

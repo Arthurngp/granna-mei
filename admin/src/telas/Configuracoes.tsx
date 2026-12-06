@@ -54,26 +54,47 @@ interface ClienteBusca {
  * cadastrada e ligada aqui). "Outro" aceita qualquer nome, e o servidor testa antes de salvar (e recusa modelo de provedor sem chave).
  */
 const SUGESTOES: { grupo: string; provedor: Provedor; modelos: string[]; audio?: boolean }[] = [
-  { grupo: 'OpenAI · mais baratos', provedor: 'openai', modelos: ['gpt-4.1-nano', 'gpt-4o-mini', 'gpt-4.1-mini'] },
+  // gpt-4.1-nano saiu: a OpenAI desligou o modelo e toda chamada caía no de fábrica sem aviso.
+  { grupo: 'OpenAI · mais baratos', provedor: 'openai', modelos: ['gpt-4o-mini', 'gpt-4.1-mini'] },
   { grupo: 'OpenAI · padrão e mais capazes', provedor: 'openai', modelos: ['gpt-5.4-mini', 'gpt-5.4', 'gpt-5.5', 'gpt-4.1', 'gpt-4o'] },
   { grupo: 'Anthropic (Claude)', provedor: 'anthropic', modelos: ['claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5', 'claude-fable-5-2'] },
   { grupo: 'Transcrição de áudio (OpenAI)', provedor: 'openai', modelos: ['gpt-4o-mini-transcribe', 'gpt-4o-transcribe', 'whisper-1'], audio: true },
 ]
 const gruposDe = (tarefa: string, ativos: Provedor[]) => SUGESTOES.filter((g) => (tarefa === 'audio' ? g.audio : !g.audio) && ativos.includes(g.provedor))
 
-/** Dropdown de modelo: "" = padrão de fábrica; lista sugerida; "Outro" abre um campo para digitar qualquer nome. */
+/**
+ * Esforço de raciocínio: vai gravado como sufixo do modelo ("gpt-5.4@high"); o servidor separa antes de chamar a OpenAI. Sem sufixo = baixo, o de sempre.
+ * Só existe nos modelos de raciocínio da OpenAI (gpt-5.x e série o) e nunca na transcrição de áudio.
+ */
+const ESFORCOS: [string, string][] = [
+  ['', 'Raciocínio baixo (padrão, mais rápido e barato)'],
+  ['medium', 'Raciocínio médio'],
+  ['high', 'Raciocínio alto (pensa mais, demora e custa mais)'],
+]
+const raciocina = (m: string) => /^(gpt-5|o\d)/i.test(m)
+function separarModelo(v: string): { base: string; esforco: string } {
+  const m = /^(.*)@(low|medium|high)$/.exec(v)
+  return m ? { base: m[1], esforco: m[2] === 'low' ? '' : m[2] } : { base: v, esforco: '' }
+}
+const juntarModelo = (base: string, esforco: string) => (base && esforco && raciocina(base) ? `${base}@${esforco}` : base)
+
+/** Dropdown de modelo: "" = padrão de fábrica; lista sugerida; "Outro" abre um campo para digitar qualquer nome; ao lado, o raciocínio quando o modelo tem. */
 function ModeloCampo({ tarefa, valor, padrao, onChange, rotulo, desabilitado, ativos }: { tarefa: string; valor: string; padrao: string; onChange: (v: string) => void; rotulo: string; desabilitado?: boolean; ativos: Provedor[] }) {
   const grupos = gruposDe(tarefa, ativos)
   const conhecidos = grupos.flatMap((g) => g.modelos)
-  const [outro, setOutro] = useState(valor !== '' && !conhecidos.includes(valor))
-  const modoOutro = outro || (valor !== '' && !conhecidos.includes(valor))
+  const { base, esforco } = separarModelo(valor)
+  const [outro, setOutro] = useState(base !== '' && !conhecidos.includes(base))
+  const modoOutro = outro || (base !== '' && !conhecidos.includes(base))
+  // O raciocínio vale para o modelo escolhido ou, sem escolha, para o de fábrica (aí o de fábrica é gravado junto com o esforço).
+  const efetivo = base || padrao
+  const temEsforco = tarefa !== 'audio' && raciocina(efetivo)
   return (
     <div className="cfg-modelo">
       <select
         className="entrada"
         aria-label={rotulo}
         disabled={desabilitado}
-        value={modoOutro ? '__outro' : valor}
+        value={modoOutro ? '__outro' : base === padrao && esforco ? '' : base}
         onChange={(e) => {
           if (e.target.value === '__outro') {
             setOutro(true)
@@ -81,7 +102,8 @@ function ModeloCampo({ tarefa, valor, padrao, onChange, rotulo, desabilitado, at
             return
           }
           setOutro(false)
-          onChange(e.target.value)
+          const novo = e.target.value
+          onChange(juntarModelo(novo || (esforco ? padrao : ''), esforco))
         }}
       >
         <option value="">Padrão de fábrica ({padrao})</option>
@@ -100,14 +122,23 @@ function ModeloCampo({ tarefa, valor, padrao, onChange, rotulo, desabilitado, at
         <input
           className="entrada"
           aria-label={`${rotulo}: nome do modelo`}
-          value={valor}
-          onChange={(e) => onChange(e.target.value.replace(/\s/g, ''))}
+          value={base}
+          onChange={(e) => onChange(juntarModelo(e.target.value.replace(/\s/g, ''), esforco))}
           placeholder="Ex.: claude-sonnet-5-5"
           autoCapitalize="none"
           autoCorrect="off"
           spellCheck={false}
           autoFocus
         />
+      )}
+      {temEsforco && (
+        <select className="entrada" aria-label={`${rotulo}: raciocínio`} disabled={desabilitado} value={esforco} onChange={(e) => onChange(e.target.value ? juntarModelo(efetivo, e.target.value) : base === padrao ? '' : base)}>
+          {ESFORCOS.map(([v, t]) => (
+            <option key={v} value={v}>
+              {t}
+            </option>
+          ))}
+        </select>
       )}
     </div>
   )

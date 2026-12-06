@@ -493,6 +493,64 @@ await caso('chave de serviço trocada (rotação): a chave guardada deixa de abr
   })
 })
 
+/* ---------- esforço de raciocínio ("gpt-5.4@high"), pedido do Arthur em 2026-12-06 ---------- */
+
+await caso('esforço para TODOS: o nome vai SEM o sufixo e o esforço vai no reasoning_effort, sem cair no de fábrica', async () => {
+  novo()
+  global('interpretacao', 'gpt-5.5@high')
+  assert.match(await msg('gastei 6 no pix'), /saiu R\$ 6,00/)
+  assert.deepEqual(interp().map((c) => c.modelo), ['gpt-5.5'], 'uma chamada, no modelo escolhido')
+  assert.equal(ia.ultimoCorpoOpenAI!.model, 'gpt-5.5')
+  assert.equal(ia.ultimoCorpoOpenAI!.reasoning_effort, 'high')
+})
+
+await caso('esforço INDIVIDUAL vale só para aquele cliente; os outros seguem no baixo de sempre', async () => {
+  novo()
+  doCliente(U1, 'interpretacao', `${MODELO_FABRICA}@medium`)
+  await msg('gastei 6 no pix')
+  assert.equal(ia.ultimoCorpoOpenAI!.model, MODELO_FABRICA)
+  assert.equal(ia.ultimoCorpoOpenAI!.reasoning_effort, 'medium')
+  await msgComoU2('gastei 6 no pix')
+  assert.equal(ia.ultimoCorpoOpenAI!.reasoning_effort, 'low')
+})
+
+await caso('esforço gravado num modelo que não raciocina (ou no áudio) é ignorado ao ler: vale o de fábrica, nunca um pedido que a OpenAI recusaria', async () => {
+  novo()
+  global('interpretacao', 'gpt-4o-mini@high')
+  global('audio', 'gpt-4o-mini-transcribe@high')
+  await msg('gastei 6 no pix')
+  assert.equal(interp().at(-1)!.modelo, MODELO_FABRICA)
+  assert.equal(await cfg.modeloDe('audio'), MODELO_AUDIO_FABRICA)
+})
+
+await caso('preço: o esforço não muda o preço por token, e o modelo com esforço é um modelo CONHECIDO', async () => {
+  const { precoDe } = await import('../src/precos.ts')
+  assert.deepEqual(precoDe('gpt-5.5@high'), precoDe('gpt-5.5'))
+  assert.equal(precoDe('gpt-5.4-mini@medium').conhecido, true)
+})
+
+await caso('salvar com esforço: testa COM o esforço; recusa esforço em modelo sem raciocínio, em Claude e no áudio, sem chamar nada', async () => {
+  novo()
+  let testado = ''
+  await adm.salvarModelo(deps(async (m) => ((testado = m), { ok: true, detalhe: 'respondeu' })), ADMIN, { tarefa: 'resposta', modelo: 'gpt-5.4@high' })
+  assert.equal(testado, 'gpt-5.4@high', 'o teste leva o esforço (a chamada mínima separa o nome)')
+  assert.deepEqual(E.tabelas.config_ia_modelo.map((x) => [x.tarefa, x.modelo]), [['resposta', 'gpt-5.4@high']])
+  let chamadas = 0
+  const d = deps(async () => (chamadas++, { ok: true, detalhe: '' }))
+  for (const [tarefa, modelo] of [['interpretacao', 'gpt-4o-mini@high'], ['interpretacao', 'claude-sonnet-5-5@high'], ['audio', 'gpt-4o-mini-transcribe@medium'], ['interpretacao', 'gpt-5.4@ultra']]) {
+    await assert.rejects(adm.salvarModelo(d, ADMIN, { tarefa, modelo }), (e: Error & { status?: number }) => e.status === 400, `${tarefa} ${modelo}`)
+  }
+  assert.equal(chamadas, 0)
+})
+
+await caso('chamada mínima (teste ao salvar): manda o nome sem o sufixo e o esforço escolhido', async () => {
+  novo()
+  const real = adm.depsReais(sbReal, async () => {})
+  await adm.salvarModelo(real, ADMIN, { tarefa: 'ajuda', modelo: 'gpt-5.4@high' })
+  assert.equal(ia.ultimoCorpoOpenAI!.model, 'gpt-5.4')
+  assert.equal(ia.ultimoCorpoOpenAI!.reasoning_effort, 'high')
+})
+
 void U2
 fim()
 process.exit(0)

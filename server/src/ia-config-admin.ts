@@ -9,7 +9,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { chamadaMinimaAnthropic } from './anthropic.ts'
 import { chamadaMinimaIA } from './openai.ts'
-import { cifrar, decifrar, fabricaDe, limparCacheIA, MODELO_TESTE_ANTHROPIC, MODELO_VALIDO, PROVEDORES, provedorDoModelo, segredoConfigurado, TAREFAS, TAREFAS_IDS, type Provedor, type Tarefa } from './ia-config.ts'
+import { cifrar, decifrar, fabricaDe, limparCacheIA, MODELO_TESTE_ANTHROPIC, MODELO_VALIDO, modeloAceito, PROVEDORES, separar, provedorDoModelo, segredoConfigurado, TAREFAS, TAREFAS_IDS, type Provedor, type Tarefa } from './ia-config.ts'
 
 export class ErroConfig extends Error {
   constructor(
@@ -49,9 +49,11 @@ function tarefaValida(t: unknown): Tarefa {
   if (typeof t !== 'string' || !TAREFAS_IDS.includes(t as Tarefa)) throw new ErroConfig(400, 'Tarefa desconhecida.')
   return t as Tarefa
 }
-function modeloValido(m: unknown): string {
+function modeloValido(m: unknown, tarefa: Tarefa): string {
   const v = typeof m === 'string' ? m.trim() : ''
   if (!MODELO_VALIDO.test(v)) throw new ErroConfig(400, 'Nome de modelo inválido. Use só letras, números e . _ : / - (por exemplo gpt-5.4-mini).')
+  // Esforço de raciocínio só existe nos modelos de raciocínio da OpenAI, e nunca na transcrição de áudio.
+  if (separar(v).esforco && (tarefa === 'audio' || !modeloAceito(v))) throw new ErroConfig(400, 'Esse modelo não tem ajuste de raciocínio. Escolha um gpt-5.x (ou da série o) ou deixe o raciocínio no padrão. Nada foi alterado.')
   return v
 }
 
@@ -107,7 +109,7 @@ export async function salvarModelo(d: Deps, admin: string, corpo: { tarefa?: unk
     limparCacheIA()
     return { ok: true, tarefa, modelo: null, vale: fabricaDe(tarefa) }
   }
-  const modelo = modeloValido(corpo.modelo)
+  const modelo = modeloValido(corpo.modelo, tarefa)
   await testarOuRecusar(d, tarefa, modelo)
   const r = await d.sb.from('config_ia_modelo').upsert({ tarefa, modelo, atualizado_por: admin, atualizado_em: new Date().toISOString() }, { onConflict: 'tarefa' })
   if (r.error) throw new Error(r.error.message)
@@ -131,7 +133,7 @@ export async function salvarModeloCliente(d: Deps, admin: string, corpo: { user_
     limparCacheIA()
     return { ok: true, tarefa, modelo: null }
   }
-  const modelo = modeloValido(corpo.modelo)
+  const modelo = modeloValido(corpo.modelo, tarefa)
   await testarOuRecusar(d, tarefa, modelo)
   const r = await d.sb.from('ia_modelo_cliente').upsert({ user_id: uid, tarefa, modelo, atualizado_por: admin, atualizado_em: new Date().toISOString() }, { onConflict: 'user_id,tarefa' })
   if (r.error) throw new Error(r.error.message)

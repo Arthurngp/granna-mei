@@ -90,6 +90,8 @@ export interface RespostaIA {
   pergunta: string | null
   correcao: string | null
   falta: string | null
+  /** Pergunta sobre uma coisa ou pessoa: as palavras com que o cliente provavelmente ANOTOU (sinônimo, grafia certa, categoria). Ausente em respostas antigas. */
+  termos_busca?: string[]
 }
 
 /** Ação já conferida, pronta para gravar. */
@@ -131,6 +133,8 @@ export interface Interpretacao extends Conferencia {
   intencao: Intencao
   pergunta: string | null
   correcao: string | null
+  /** Palavras para procurar no histórico (só em pergunta): sinônimos e a grafia certa, sugeridos pela IA. */
+  termos: string[]
   uso: Uso
   ms: number
 }
@@ -170,6 +174,7 @@ Hoje é ${DIAS[d.getDay()]}, ${c.hoje}.${c.ramo ? ` O negócio é do ramo: ${c.r
 INTENÇÃO
 - "acoes": a mensagem registra dinheiro (uma ou mais ações), pede para criar uma categoria, ou MUDA algo que já está anotado: o valor ou o dia de uma conta fixa ("a internet agora é 109", "o aluguel agora vence dia 5"), o valor ou a data de uma conta em aberto ("a luz desse mês vence dia 28") ou encerra uma conta fixa ("cancelei a internet"). Frase que diz que o valor ou o dia de uma conta da lista MUDOU é sempre "acoes" (ajustar_fixa, ajustar_conta ou encerrar_fixa), nunca "ajuda" nem "outro".
 - "pergunta": quer saber algo dos próprios números ou do MEI dele ("quanto gastei", "o que vence", "quanto sobrou", "quanto falta pro limite do MEI", "quando vence o DAS", "quanto está a fatura"). Reescreva a pergunta clara em "pergunta".
+  Se a pergunta é sobre uma COISA, PESSOA ou ASSUNTO, preencha "termos_busca" com até 5 palavras soltas que provavelmente estão nos lançamentos dele: a grafia certa se ele escreveu errado, sinônimos e o nome de uma CATEGORIA da lista que sirva ("quanto gastei com o carro" -> ["gasolina", "combustivel", "oficina", "carro", nome da categoria de transporte se houver]; "quanto a Mariá me pagou" -> ["maria"]). Sem assunto ("quanto gastei esse mês") ou outra intenção: [].
 - "desfazer": quer anular o último registro ("desfazer", "apaga o último", "cancela isso", "errei, apaga").
 - "corrigir": quer mudar o último registro ("não foi 50, foi 60", "era dinheiro, não pix", "esse recebimento foi de prestação de serviço", "na verdade foi no Nubank", "era da casa, não do negócio", "muda a categoria para Material"). Descreva a correção em "correcao".
   Frase que fala de "esse", "essa", "isso", "o último" ou "o de agora" e só diz o que ele É (categoria, conta, meio, se é da casa) é "corrigir", NUNCA um registro novo: quem registra algo novo conta um fato novo ("recebi 290 do João").
@@ -269,8 +274,9 @@ function esquema(c: Contexto) {
       pergunta: nulo('string'),
       correcao: nulo('string'),
       falta: nulo('string'),
+      termos_busca: { type: 'array', items: { type: 'string' } },
     },
-    required: ['intencao', 'acoes', 'pergunta', 'correcao', 'falta'],
+    required: ['intencao', 'acoes', 'pergunta', 'correcao', 'falta', 'termos_busca'],
   }
 }
 
@@ -739,5 +745,7 @@ export async function interpretar(texto: string, c: Contexto, op: Opcoes = {}): 
   const t0 = Date.now()
   const { dados, uso } = await jsonEstruturado<RespostaIA>(sistema(c), comoDado(texto.slice(0, 2000)), 'interpretacao', esquema(c))
   const conf = conferir(texto, c, dados, op)
-  return { intencao: dados.intencao, ...conf, pergunta: dados.pergunta, correcao: dados.correcao, uso, ms: Date.now() - t0 }
+  // Termos vêm de texto livre da IA: só palavras curtas, no máximo 5 (vão para uma busca, nunca para a tela).
+  const termos = (Array.isArray(dados.termos_busca) ? dados.termos_busca : []).filter((t) => typeof t === 'string' && t.trim().length > 1 && t.length <= 40).slice(0, 5)
+  return { intencao: dados.intencao, ...conf, pergunta: dados.pergunta, correcao: dados.correcao, termos, uso, ms: Date.now() - t0 }
 }
