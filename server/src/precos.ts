@@ -8,6 +8,7 @@
  * `sem_preco` em `ia_chamadas`.
  * Transcrição de áudio: por 1 milhão de tokens de áudio, ou por minuto quando a API devolve só a duração.
  */
+import { separar } from './ia-config.ts'
 import type { ChamadaIA } from './openai.ts'
 
 export interface Preco {
@@ -43,7 +44,9 @@ export const PRECOS: Record<string, Preco> = {
 }
 
 /** O preço para um modelo: o dele, ou o mais caro conhecido do mesmo provedor quando ele não está na tabela. */
-export function precoDe(modelo: string): { preco: Preco; conhecido: boolean } {
+export function precoDe(nome: string): { preco: Preco; conhecido: boolean } {
+  // O esforço de raciocínio ("gpt-5.4@high") não muda o preço por token: o preço é o do modelo.
+  const modelo = separar(nome).base
   const exato = PRECOS[modelo]
   if (exato) return { preco: exato, conhecido: true }
   const mesmos = Object.entries(PRECOS).filter(([m]) => (/^claude/i.test(m) ? 'a' : 'o') === (/^claude/i.test(modelo) ? 'a' : 'o')).map(([, p]) => p)

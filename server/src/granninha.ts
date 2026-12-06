@@ -1025,7 +1025,7 @@ async function conversar(cliente: { id: string; nome: string; negocio?: string }
     // A IA entendeu que é pergunta; se o pedido é um dos conhecidos, o número sai do código, não da IA.
     const consulta = reconhecer(texto) ?? (it.pergunta ? reconhecer(it.pergunta) : null)
     if (consulta) return { status: 'ok', resposta: responderConsulta(consulta, await carregarBase(cliente.id), hoje), efeitos: {}, intencao: 'pergunta', texto, tokens }
-    const p = await responderPergunta(cliente.id, hoje, it.pergunta ?? texto, texto)
+    const p = await responderPergunta(cliente.id, hoje, it.pergunta ?? texto, texto, it.termos)
     soma(p.uso)
     return { status: 'ok', resposta: p.texto, efeitos: {}, intencao: 'pergunta', texto, tokens }
   }

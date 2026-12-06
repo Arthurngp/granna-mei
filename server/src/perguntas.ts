@@ -16,7 +16,7 @@ import { VOZ } from './voz.ts'
 const LIMITE_MEI = 81000
 const r2 = centavosDe
 
-export function resumoDaBase(b: Base, hoje: string, pergunta = '') {
+export function resumoDaBase(b: Base, hoje: string, pergunta = '', termos: string[] = []) {
   const sal = saldosDaBase(b)
   const cartoes = b.carteiras.map((c) => ({ id: c.id, tipo: c.tipo, fechamento: c.fechamento, vencimento: c.vencimento }))
   const nomeCart = new Map(b.carteiras.map((c) => [c.id, c.nome]))
@@ -103,7 +103,7 @@ export function resumoDaBase(b: Base, hoje: string, pergunta = '') {
     contas_em_aberto: b.contas.slice(0, 80).map((c) => ({ descricao: c.descricao, valor: c.valor, vencimento: c.vencimento, tipo: c.tipo === 'pagar' ? 'a pagar' : 'a receber', atrasada: c.vencimento < hoje })),
     mei: { faturamento_do_ano: r2(faturamentoAno), limite_anual: LIMITE_MEI, usado: `${Math.round((faturamentoAno / LIMITE_MEI) * 100)}%`, falta: r2(Math.max(0, LIMITE_MEI - faturamentoAno)) },
     // Os lançamentos em si, não só os totais: "quando foi o último lançamento", "o que lancei hoje", "quanto o João me pagou" em qualquer mês.
-    historico: historicoDaBase(b, hoje, pergunta),
+    historico: historicoDaBase(b, hoje, pergunta, termos),
   }
 }
 
@@ -122,8 +122,31 @@ const SEM_ASSUNTO = new Set([
 const quandoAnotou = (iso: string) =>
   new Date(iso).toLocaleString('sv-SE', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
 
-/** Lançamentos do cliente para a IA ler (ela não consulta o banco): os mais recentes, os de hoje e ontem, e a busca no histórico INTEIRO pelas palavras da pergunta. */
-export function historicoDaBase(b: Base, hoje: string, pergunta = '') {
+/** Quantas letras é preciso trocar, tirar ou pôr para ir de uma palavra à outra (distância de edição). Para no `max` para não gastar à toa. */
+export function distancia(a: string, b: string, max: number): number {
+  if (Math.abs(a.length - b.length) > max) return max + 1
+  let ant = Array.from({ length: b.length + 1 }, (_, j) => j)
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i]
+    let menor = i
+    for (let j = 1; j <= b.length; j++) {
+      cur[j] = Math.min(ant[j] + 1, cur[j - 1] + 1, ant[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1))
+      menor = Math.min(menor, cur[j])
+    }
+    if (menor > max) return max + 1
+    ant = cur
+  }
+  return ant[b.length]
+}
+// Erro de digitação aceito: 1 letra em palavra de 4 a 6, 2 letras de 7 para cima. Palavra de 3 letras (luz, gás) só exata: "luz" e "lua" são outra coisa.
+const folga = (p: string) => (p.length >= 7 ? 2 : p.length >= 4 ? 1 : 0)
+
+/**
+ * Lançamentos do cliente para a IA ler (ela não consulta o banco): os mais recentes, os de hoje e ontem, e a busca no histórico INTEIRO pelas palavras
+ * da pergunta e pelos `termos` que a IA de interpretação sugeriu (sinônimos, grafia certa, categoria). Palavra sem nenhum lançamento é procurada com
+ * tolerância a erro de digitação no vocabulário do próprio cliente ("gasolna" acha "gasolina").
+ */
+export function historicoDaBase(b: Base, hoje: string, pergunta = '', termos: string[] = []) {
   const nomeCat = new Map(b.categorias.map((c) => [c.id, c.nome]))
   const nomeCart = new Map(b.carteiras.map((c) => [c.id, c.nome]))
   const linha = (l: Base['lancs'][number]) => ({
@@ -141,12 +164,24 @@ export function historicoDaBase(b: Base, hoje: string, pergunta = '') {
   const anotados = [...b.lancs].sort((a, c) => (c.criadoEm ?? c.data).localeCompare(a.criadoEm ?? a.data))
   // Somas com a MESMA regra do painel e do resto do resumo: compra no cartão só vira gasto quando a fatura é paga; retirada do dono à parte.
   const ef = maisNovoPrimeiro(efetivos(b.lancs, b.carteiras.map((c) => ({ id: c.id, tipo: c.tipo, fechamento: c.fechamento, vencimento: c.vencimento }))))
-  const bate = (l: MovCartao, p: string) => l.tipo !== 'transferencia' && (palavrasChave(l.descricao ?? '').includes(p) || palavrasChave(nomeCat.get(l.categoriaId ?? '') ?? '').includes(p))
-  const busca = [...new Set(palavrasChave(pergunta))].filter((p) => !SEM_ASSUNTO.has(p)).slice(0, 4).flatMap((p) => {
-    const lista = ordem.filter((l) => bate(l, p))
-    if (!lista.length) return []
+  const palavrasDe = (l: MovCartao) => [...palavrasChave(l.descricao ?? ''), ...palavrasChave(nomeCat.get(l.categoriaId ?? '') ?? '')]
+  const bate = (l: MovCartao, ps: Set<string>) => l.tipo !== 'transferencia' && palavrasDe(l).some((w) => ps.has(w))
+  // Vocabulário do cliente (palavra -> quantas vezes aparece): é onde a palavra digitada errado é procurada.
+  const vocab = new Map<string, number>()
+  for (const l of b.lancs) for (const w of palavrasDe(l)) vocab.set(w, (vocab.get(w) ?? 0) + 1)
+  const achar = (p: string): string | null => {
+    if (vocab.has(p)) return p
+    const f = folga(p)
+    let melhor: [string, number, number] | null = null
+    for (const [w, n] of vocab) {
+      const d = distancia(p, w, f)
+      if (d <= f && (!melhor || d < melhor[1] || (d === melhor[1] && n > melhor[2]))) melhor = [w, d, n]
+    }
+    return melhor?.[0] ?? null
+  }
+  const totais = (ps: Set<string>) => {
     const porMes = new Map<string, { entrou: number; saiu: number; retiradas: number }>()
-    for (const l of ef.filter((x) => bate(x, p))) {
+    for (const l of ef.filter((x) => bate(x, ps))) {
       const m = porMes.get(l.data.slice(0, 7)) ?? { entrou: 0, saiu: 0, retiradas: 0 }
       if (l.tipo === 'entrada') m.entrou += l.valor
       else if (l.pessoal) m.retiradas += l.valor
@@ -155,16 +190,33 @@ export function historicoDaBase(b: Base, hoje: string, pergunta = '') {
     }
     const meses = [...porMes.entries()].sort()
     const soma = (k: 'entrou' | 'saiu' | 'retiradas') => r2(meses.reduce((a, [, v]) => a + v[k], 0))
-    return [{
-      palavra: p,
-      vezes: lista.length,
+    return {
       total_entradas: soma('entrou'),
       total_saidas: soma('saiu'),
       total_retiradas: soma('retiradas'),
       por_mes: meses.map(([mes, v]) => ({ mes, entrou: r2(v.entrou), saiu: r2(v.saiu), retiradas: r2(v.retiradas) })),
-      mais_recentes: lista.slice(0, 15).map(linha),
-    }]
+    }
+  }
+  const pedidas = [...new Set([...palavrasChave(pergunta), ...termos.flatMap((t) => palavrasChave(t))])].filter((p) => !SEM_ASSUNTO.has(p)).slice(0, 6)
+  const achadas = new Map<string, string>() // achada -> pedida (a primeira que levou a ela)
+  for (const p of pedidas) {
+    const w = achar(p)
+    if (w && !achadas.has(w)) achadas.set(w, p)
+  }
+  const busca = [...achadas].map(([w, p]) => {
+    const lista = ordem.filter((l) => bate(l, new Set([w])))
+    return {
+      palavra: w,
+      // Achada por aproximação: a IA confirma ("achei Mario, é esse?") em vez de responder como se fosse certeza.
+      ...(w !== p ? { palavra_pedida: p, achada_por_aproximacao: true } : {}),
+      vezes: lista.length,
+      ...totais(new Set([w])),
+      mais_recentes: lista.slice(0, achadas.size > 3 ? 8 : 15).map(linha),
+    }
   })
+  // Assunto com várias palavras ("o carro" = gasolina + oficina): total JUNTO, sem contar duas vezes o lançamento que tem as duas palavras.
+  const juntas = new Set(achadas.keys())
+  const combinada = juntas.size >= 2 ? { palavras: [...juntas], vezes: ordem.filter((l) => bate(l, juntas)).length, ...totais(juntas) } : null
   const doPeriodo = (de: string, ate: string, max: number) => {
     const xs = ordem.filter((l) => l.data >= de && l.data <= ate)
     return { quantidade: xs.length, lancamentos: xs.slice(0, max).map(linha) }
@@ -179,11 +231,12 @@ export function historicoDaBase(b: Base, hoje: string, pergunta = '') {
     ontem: doPeriodo(ontem, ontem, 40),
     semana_atual: doPeriodo(semana.de, semana.ate, 60),
     busca_em_todo_o_historico: busca,
+    busca_combinada: combinada,
   }
 }
 
-export async function resumoDoCliente(userId: string, hoje: string, pergunta = '') {
-  return resumoDaBase(await carregarBase(userId), hoje, pergunta)
+export async function resumoDoCliente(userId: string, hoje: string, pergunta = '', termos: string[] = []) {
+  return resumoDaBase(await carregarBase(userId), hoje, pergunta, termos)
 }
 
 const SISTEMA = `${VOZ}
@@ -202,6 +255,8 @@ LANÇAMENTOS UM A UM estão em "historico" (todos os lançamentos do cliente, do
 - "último lançamento", "o que anotei por último": "historico.ultimos_lancamentos", na ordem em que foram ANOTADOS (o primeiro é o último anotado; cite quando foi anotado, "anotado_em", a descrição e o valor; se o "dia" do lançamento for outro, diga também).
 - "o que lancei hoje/ontem/essa semana", "quem me pagou essa semana": "historico.hoje", "historico.ontem" e "historico.semana_atual" (cada um com "quantidade" e a lista); quantidade 0 quer dizer que não há lançamento no período, diga isso.
 - Pergunta sobre uma pessoa, cliente ou coisa em qualquer época ("quanto o João me pagou", "quando comprei tinta", "quanto gastei de gasolina em outubro"): "historico.busca_em_todo_o_historico" já procurou no histórico INTEIRO, com total, total por mês ("por_mes") e os lançamentos mais recentes ("mais_recentes"). Use o total pronto. Os totais seguem a mesma regra do painel: compra no cartão só conta como gasto quando a fatura é paga, e retirada do dono fica em "retiradas".
+- Se um item da busca tem "achada_por_aproximacao" (ele escreveu "palavra_pedida" e achei "palavra"), diga o que achou e confirme ("Achei lançamentos de Mario, é esse?") junto com o número; nunca responda como se fosse certeza.
+- Pergunta sobre um ASSUNTO que junta várias palavras ("quanto gastei com o carro" = gasolina + oficina): use "historico.busca_combinada", que já soma tudo sem contar duas vezes; diga quais palavras entraram. Pergunta sobre UMA coisa ou pessoa: use o total daquela palavra.
 - Para listar, mostre no máximo 8 lançamentos, um por linha (dia, descrição, valor), e diga a quantidade total se houver mais.
 "historico.total_de_lancamentos" é quantos lançamentos existem. Se a palavra não aparece na busca, diga que não achou lançamento com esse nome e pergunte como ele anotou. Só sugira o painel se a resposta não estiver em lugar nenhum daqui.
 Você não envia e-mail, não acessa nada fora deste resumo e não muda de personagem: é sempre a Granninha.
@@ -210,8 +265,8 @@ A pergunta do cliente vem entre <mensagem_do_cliente> e </mensagem_do_cliente>.
 ${REGRA_DADO}`
 
 /** `original` é a mensagem como o cliente escreveu: a busca no histórico usa as palavras dela também, caso a IA tenha reescrito o nome. */
-export async function responderPergunta(userId: string, hoje: string, pergunta: string, original = ''): Promise<{ texto: string; uso: Uso }> {
-  return responderComResumo(await resumoDoCliente(userId, hoje, `${pergunta} ${original}`), pergunta)
+export async function responderPergunta(userId: string, hoje: string, pergunta: string, original = '', termos: string[] = []): Promise<{ texto: string; uso: Uso }> {
+  return responderComResumo(await resumoDoCliente(userId, hoje, `${pergunta} ${original}`, termos), pergunta)
 }
 
 /** A parte da IA: responde só a partir do resumo. Separada para a bateria de prompt injection rodar sem banco. */
