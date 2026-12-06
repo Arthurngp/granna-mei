@@ -151,10 +151,10 @@ export async function historicoRecente(userId: string, excluirMsgId: string): Pr
 }
 
 /** Linha do banco no formato do módulo do cartão. */
-export function paraMov(l: { id: string; tipo: string; valor: number | string; data: string; descricao: string; carteira_id: string; carteira_destino_id?: string | null; categoria_id?: string | null; pessoal?: boolean | null; fatura?: string | null }): MovCartao {
+export function paraMov(l: { id: string; tipo: string; valor: number | string; data: string; descricao: string; carteira_id: string; carteira_destino_id?: string | null; categoria_id?: string | null; pessoal?: boolean | null; fatura?: string | null; criado_em?: string | null }): MovCartao & { criadoEm?: string } {
   return {
     id: l.id, tipo: l.tipo as MovCartao['tipo'], valor: Number(l.valor), data: l.data, descricao: l.descricao, carteiraId: l.carteira_id,
-    carteiraDestinoId: l.carteira_destino_id ?? undefined, categoriaId: l.categoria_id ?? undefined, pessoal: !!l.pessoal, fatura: l.fatura ?? undefined,
+    carteiraDestinoId: l.carteira_destino_id ?? undefined, categoriaId: l.categoria_id ?? undefined, pessoal: !!l.pessoal, fatura: l.fatura ?? undefined, criadoEm: l.criado_em ?? undefined,
   }
 }
 

@@ -26,7 +26,7 @@ const caso = (nome: string, fn: () => void) => {
 }
 
 const HOJE = '2026-11-18' // quarta-feira
-const mov = (id: string, tipo: MovCartao['tipo'], valor: number, data: string, carteiraId: string, extra: Partial<MovCartao> = {}): MovCartao => ({ id, tipo, valor, data, descricao: id, carteiraId, ...extra })
+const mov = (id: string, tipo: MovCartao['tipo'], valor: number, data: string, carteiraId: string, extra: Partial<Base['lancs'][number]> = {}): Base['lancs'][number] => ({ id, tipo, valor, data, descricao: id, carteiraId, ...extra })
 
 function base(): Base {
   return {
@@ -474,11 +474,29 @@ caso('o último lançamento e os de hoje vão um a um para a IA, do mais novo pa
   assert.equal(h.total_de_lancamentos, 10)
   assert.equal(h.ultimos_lancamentos[0].dia, HOJE)
   assert.equal(h.primeiro_lancamento_em, '2026-09-05')
-  assert.deepEqual(h.lancamentos_de_hoje.map((l) => l.valor).sort(), [30, 6])
-  assert.equal(h.lancamentos_de_hoje.find((l) => l.valor === 30)?.tipo, 'retirada do dono')
-  assert.equal(h.lancamentos_de_ontem.length, 1)
+  assert.equal(h.hoje.quantidade, 2)
+  assert.deepEqual(h.hoje.lancamentos.map((l) => l.valor).sort(), [30, 6])
+  assert.equal(h.hoje.lancamentos.find((l) => l.valor === 30)?.tipo, 'retirada do dono')
+  assert.equal(h.ontem.quantidade, 1)
   // Só palavras de pergunta: não procura nada no histórico.
   assert.deepEqual(h.busca_em_todo_o_historico, [])
+})
+
+caso('"quem me pagou essa semana?" tem a semana inteira, com a quantidade', () => {
+  const s = historicoDaBase(baseComNomes(), HOJE, 'quem me pagou essa semana?')
+  assert.deepEqual(s.busca_em_todo_o_historico, [])
+  assert.equal(s.semana_atual.quantidade, 4)
+  assert.deepEqual(s.semana_atual.lancamentos.filter((l) => l.tipo === 'entrada').map((l) => l.valor), [200])
+})
+
+caso('"último lançamento" é o último ANOTADO, com a hora de São Paulo, mesmo com data antiga (extrato importado)', () => {
+  const b = baseComNomes()
+  for (const l of b.lancs) l.criadoEm = `${l.data}T12:00:00Z`
+  b.lancs.push(mov('ext', 'saida', 55, '2026-10-03', 'nubank', { descricao: 'Tarifa do extrato', criadoEm: '2026-11-19T00:30:00Z' }))
+  const u = historicoDaBase(b, HOJE).ultimos_lancamentos[0]
+  assert.equal(u.descricao, 'Tarifa do extrato')
+  assert.equal(u.dia, '2026-10-03')
+  assert.equal(u.anotado_em, '2026-11-18 21:30')
 })
 
 caso('pergunta por nome procura no histórico INTEIRO, com total por mês', () => {
@@ -488,8 +506,15 @@ caso('pergunta por nome procura no histórico INTEIRO, com total por mês', () =
   assert.deepEqual(joao.por_mes.map((m) => m.mes), ['2026-09', '2026-11'])
   const gas = historicoDaBase(baseComNomes(), HOJE, 'quanto gastei de gasolina em outubro').busca_em_todo_o_historico
   assert.deepEqual(gas.map((x) => [x.palavra, x.total_saidas]), [['gasolina', 120]])
-  // Nome de categoria também é achado (compra no cartão conta no dia da compra).
-  assert.equal(historicoDaBase(baseComNomes(), HOJE, 'quanto gastei de material').busca_em_todo_o_historico[0].total_saidas, 226)
+  // Nome de categoria também é achado. A compra de 100 no cartão (fatura de dezembro, ainda aberta) NÃO é gasto, como no painel,
+  // mas aparece na lista para a pessoa reconhecer o que anotou.
+  const mat = historicoDaBase(baseComNomes(), HOJE, 'quanto gastei de material esse mês?').busca_em_todo_o_historico[0]
+  assert.equal(mat.total_saidas, 126)
+  assert.equal(mat.por_mes.find((m) => m.mes === '2026-11')?.saiu, 46)
+  assert.ok(mat.mais_recentes.some((l) => l.tipo === 'compra no cartão' && l.valor === 100))
+  // Mesmo número que o resto do resumo dá para Material em novembro: a IA não recebe dois números para a mesma pergunta.
+  const r = resumoDaBase(baseComNomes(), HOJE, 'quanto gastei de material esse mês?')
+  assert.equal(r.categorias_por_mes['2026-11 saida']?.Material, 46)
 })
 
 caso('o resumo da IA leva o histórico junto', () => {

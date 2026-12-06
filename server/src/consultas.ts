@@ -30,7 +30,8 @@ export interface ContaBase {
 }
 export interface Base {
   carteiras: CarteiraBase[]
-  lancs: MovCartao[]
+  /** criadoEm: quando foi anotado (só a base do servidor carrega; cartao.ts é cópia idêntica do painel e fica sem o campo). */
+  lancs: (MovCartao & { criadoEm?: string })[]
   categorias: { id: string; nome: string }[]
   fixas: FixaBase[]
   contas: ContaBase[]
