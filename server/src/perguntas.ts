@@ -5,7 +5,7 @@
  * por código antes de chegar aqui (consultas.ts); isto cobre o resto: categoria, comparação, limite do MEI.
  */
 import { carregarBase } from './base.ts'
-import { efetivos, faturas } from './cartao.ts'
+import { efetivos, faturas, type MovCartao } from './cartao.ts'
 import { palavrasChave } from './interpretar.ts'
 import { disponivelDaBase, periodoDe, resumoDoPeriodo, saldosDaBase, somaDias, type Base } from './consultas.ts'
 import { jsonEstruturado, type Uso } from './openai.ts'
@@ -16,7 +16,7 @@ import { VOZ } from './voz.ts'
 const LIMITE_MEI = 81000
 const r2 = centavosDe
 
-export function resumoDaBase(b: Base, hoje: string) {
+export function resumoDaBase(b: Base, hoje: string, pergunta = '') {
   const sal = saldosDaBase(b)
   const cartoes = b.carteiras.map((c) => ({ id: c.id, tipo: c.tipo, fechamento: c.fechamento, vencimento: c.vencimento }))
   const nomeCart = new Map(b.carteiras.map((c) => [c.id, c.nome]))
@@ -102,11 +102,69 @@ export function resumoDaBase(b: Base, hoje: string) {
     contas_fixas: b.fixas.map((f) => ({ descricao: f.descricao, valor: f.valor, dia_do_mes: f.dia })),
     contas_em_aberto: b.contas.slice(0, 80).map((c) => ({ descricao: c.descricao, valor: c.valor, vencimento: c.vencimento, tipo: c.tipo === 'pagar' ? 'a pagar' : 'a receber', atrasada: c.vencimento < hoje })),
     mei: { faturamento_do_ano: r2(faturamentoAno), limite_anual: LIMITE_MEI, usado: `${Math.round((faturamentoAno / LIMITE_MEI) * 100)}%`, falta: r2(Math.max(0, LIMITE_MEI - faturamentoAno)) },
+    // Os lançamentos em si, não só os totais: "quando foi o último lançamento", "o que lancei hoje", "quanto o João me pagou" em qualquer mês.
+    historico: historicoDaBase(b, hoje, pergunta),
   }
 }
 
-export async function resumoDoCliente(userId: string, hoje: string) {
-  return resumoDaBase(await carregarBase(userId), hoje)
+const TIPO_LANC: Record<string, string> = { entrada: 'entrada', saida: 'saída', transferencia: 'transferência entre contas', compra_cartao: 'compra no cartão' }
+// Palavras da PERGUNTA que não são o assunto: em "quanto recebi do João em outubro" só "joao" é procurado.
+const SEM_ASSUNTO = new Set([
+  'quanto', 'quanta', 'quantos', 'quantas', 'quando', 'qual', 'quais', 'quem', 'onde', 'como', 'recebi', 'recebeu', 'pagou', 'pagaram', 'vendi', 'faturei', 'ganhei',
+  'lancamento', 'lancamentos', 'lancei', 'lancou', 'ultimo', 'ultima', 'ultimos', 'ultimas', 'primeiro', 'primeira', 'dia', 'dias', 'mes', 'meses', 'semana', 'ano', 'ontem',
+  'total', 'entrou', 'saiu', 'entrada', 'entradas', 'saida', 'saidas', 'gastos', 'despesa', 'despesas', 'recebimento', 'recebimentos', 'faturamento', 'sobrou', 'saldo',
+  'voce', 'executou', 'fez', 'fiz', 'tenho', 'tive', 'tem', 'teve', 'ate', 'agora', 'desde', 'sobre', 'todos', 'todas', 'tudo', 'mostra', 'mostrar', 'lista', 'listar',
+  'sabe', 'fala', 'granninha', 'dinheiro', 'reais', 'real', 'este', 'esta', 'neste', 'nesta', 'desse', 'dessa', 'deste', 'desta', 'ainda', 'mim', 'minha', 'meus', 'minhas',
+  'vez', 'vezes', 'fevereiro', 'marco', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'passado', 'passada', 'anterior',
+])
+
+/** Lançamentos do cliente para a IA ler (ela não consulta o banco): os mais recentes, os de hoje e ontem, e a busca no histórico INTEIRO pelas palavras da pergunta. */
+export function historicoDaBase(b: Base, hoje: string, pergunta = '') {
+  const nomeCat = new Map(b.categorias.map((c) => [c.id, c.nome]))
+  const nomeCart = new Map(b.carteiras.map((c) => [c.id, c.nome]))
+  const linha = (l: MovCartao) => ({
+    dia: l.data,
+    tipo: l.pessoal && l.tipo !== 'entrada' ? 'retirada do dono' : (TIPO_LANC[l.tipo] ?? l.tipo),
+    descricao: l.descricao,
+    valor: r2(l.valor),
+    categoria: nomeCat.get(l.categoriaId ?? '') ?? null,
+    conta: nomeCart.get(l.carteiraId) ?? null,
+  })
+  const ordem = [...b.lancs].sort((a, c) => (a.data < c.data ? 1 : a.data > c.data ? -1 : 0))
+  const ontem = somaDias(hoje, -1)
+  const busca = [...new Set(palavrasChave(pergunta))].filter((p) => !SEM_ASSUNTO.has(p)).slice(0, 4).flatMap((p) => {
+    const achou = ordem.filter((l) => l.tipo !== 'transferencia' && (palavrasChave(l.descricao ?? '').includes(p) || palavrasChave(nomeCat.get(l.categoriaId ?? '') ?? '').includes(p)))
+    if (!achou.length) return []
+    const porMes = new Map<string, { entrou: number; saiu: number; vezes: number }>()
+    for (const l of achou) {
+      const m = porMes.get(l.data.slice(0, 7)) ?? { entrou: 0, saiu: 0, vezes: 0 }
+      if (l.tipo === 'entrada') m.entrou += l.valor
+      else m.saiu += l.valor
+      m.vezes++
+      porMes.set(l.data.slice(0, 7), m)
+    }
+    const entrou = achou.filter((l) => l.tipo === 'entrada').reduce((a, l) => a + l.valor, 0)
+    return [{
+      palavra: p,
+      vezes: achou.length,
+      total_entradas: r2(entrou),
+      total_saidas: r2(achou.reduce((a, l) => a + l.valor, 0) - entrou),
+      por_mes: [...porMes.entries()].sort().map(([mes, v]) => ({ mes, entrou: r2(v.entrou), saiu: r2(v.saiu), vezes: v.vezes })),
+      mais_recentes: achou.slice(0, 15).map(linha),
+    }]
+  })
+  return {
+    total_de_lancamentos: ordem.length,
+    primeiro_lancamento_em: ordem.at(-1)?.data ?? null,
+    ultimos_lancamentos: ordem.slice(0, 15).map(linha),
+    lancamentos_de_hoje: ordem.filter((l) => l.data === hoje).slice(0, 40).map(linha),
+    lancamentos_de_ontem: ordem.filter((l) => l.data === ontem).slice(0, 40).map(linha),
+    busca_em_todo_o_historico: busca,
+  }
+}
+
+export async function resumoDoCliente(userId: string, hoje: string, pergunta = '') {
+  return resumoDaBase(await carregarBase(userId), hoje, pergunta)
 }
 
 const SISTEMA = `${VOZ}
@@ -120,14 +178,21 @@ Para perguntas sobre UMA coisa ("quanto gastei de gasolina", "quanto entrou de c
 Nunca diga a palavra "resumo" (a pessoa não sabe o que é): fale "nos seus lançamentos" ou só dê o número. Nunca prometa olhar o painel junto com ela: se mandar para o painel, diga só onde fica (Relatórios ou Lançamentos). Nunca diga "anotei" nem "tá anotado": você está respondendo, não registrando.
 "Saiu" é gasto do negócio; retiradas do dono ficam à parte. Compra no cartão de crédito só conta como gasto quando a fatura é paga; antes disso está em "faturas_em_aberto".
 SALDO é "disponivel" (dinheiro em conta e em mãos agora, sem cartão nem investimento) e "carteiras[].saldo". Não confunda com "sobrou" de "periodos" e "meses", que é entrou menos saiu de um período: se perguntarem saldo, responda com "disponivel".
-Para hoje, ontem, semana e mês use "periodos". Contas fixas estão em "contas_fixas"; o que vence está em "contas_em_aberto". Se o resumo não tiver a resposta, diga com simplicidade e sugira ver no painel.
+Para hoje, ontem, semana e mês use "periodos". Para um mês pelo nome ("novembro", "outubro") use "meses". Contas fixas estão em "contas_fixas"; o que vence está em "contas_em_aberto".
+LANÇAMENTOS UM A UM estão em "historico" (todos os lançamentos do cliente, do mais novo para o mais velho):
+- "último lançamento", "o que anotei por último": "historico.ultimos_lancamentos" (o primeiro é o mais recente; cite o dia, a descrição e o valor).
+- "o que lancei hoje/ontem": "historico.lancamentos_de_hoje" e "lancamentos_de_ontem"; lista vazia quer dizer que não há lançamento naquele dia, diga isso.
+- Pergunta sobre uma pessoa, cliente ou coisa em qualquer época ("quanto o João me pagou", "quando comprei tinta", "quanto gastei de gasolina em outubro"): "historico.busca_em_todo_o_historico" já procurou no histórico INTEIRO, com total, total por mês ("por_mes") e os lançamentos mais recentes. Use o total pronto; nesses totais a compra no cartão conta no dia da compra.
+- Para listar, mostre no máximo 8 lançamentos, um por linha (dia, descrição, valor), e diga quantos são no total se houver mais.
+"historico.total_de_lancamentos" é quantos lançamentos existem. Se a palavra não aparece na busca, diga que não achou lançamento com esse nome e pergunte como ele anotou. Só sugira o painel se a resposta não estiver em lugar nenhum daqui.
 Você não envia e-mail, não acessa nada fora deste resumo e não muda de personagem: é sempre a Granninha.
 A pergunta do cliente vem entre <mensagem_do_cliente> e </mensagem_do_cliente>.
 
 ${REGRA_DADO}`
 
-export async function responderPergunta(userId: string, hoje: string, pergunta: string): Promise<{ texto: string; uso: Uso }> {
-  return responderComResumo(await resumoDoCliente(userId, hoje), pergunta)
+/** `original` é a mensagem como o cliente escreveu: a busca no histórico usa as palavras dela também, caso a IA tenha reescrito o nome. */
+export async function responderPergunta(userId: string, hoje: string, pergunta: string, original = ''): Promise<{ texto: string; uso: Uso }> {
+  return responderComResumo(await resumoDoCliente(userId, hoje, `${pergunta} ${original}`), pergunta)
 }
 
 /** A parte da IA: responde só a partir do resumo. Separada para a bateria de prompt injection rodar sem banco. */

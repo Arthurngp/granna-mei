@@ -453,4 +453,52 @@ caso('saudação antes do lançamento não faz dele uma pergunta', () => {
   }
 })
 
+/* ---------- histórico um a um (print do Arthur em 2026-12-06: "quando foi o último lançamento?" -> "não tenho como achar") ---------- */
+
+const { historicoDaBase } = await import('../src/perguntas.ts')
+const { ehCumprimento } = await import('../src/despedida.ts')
+
+function baseComNomes(): Base {
+  const b = base()
+  b.lancs = [
+    ...b.lancs,
+    mov('j1', 'entrada', 250, '2026-09-05', 'nubank', { descricao: 'Pagamento do João', categoriaId: 'vendas' }),
+    mov('j2', 'entrada', 300, '2026-11-12', 'nubank', { descricao: 'João pagou o serviço', categoriaId: 'vendas' }),
+    mov('g1', 'saida', 120, '2026-10-02', 'nubank', { descricao: 'gasolina' }),
+  ]
+  return b
+}
+
+caso('o último lançamento e os de hoje vão um a um para a IA, do mais novo para o mais velho', () => {
+  const h = historicoDaBase(baseComNomes(), HOJE, 'quando foi o dia do último lançamento que vc executou?')
+  assert.equal(h.total_de_lancamentos, 10)
+  assert.equal(h.ultimos_lancamentos[0].dia, HOJE)
+  assert.equal(h.primeiro_lancamento_em, '2026-09-05')
+  assert.deepEqual(h.lancamentos_de_hoje.map((l) => l.valor).sort(), [30, 6])
+  assert.equal(h.lancamentos_de_hoje.find((l) => l.valor === 30)?.tipo, 'retirada do dono')
+  assert.equal(h.lancamentos_de_ontem.length, 1)
+  // Só palavras de pergunta: não procura nada no histórico.
+  assert.deepEqual(h.busca_em_todo_o_historico, [])
+})
+
+caso('pergunta por nome procura no histórico INTEIRO, com total por mês', () => {
+  const joao = historicoDaBase(baseComNomes(), HOJE, 'quanto o João me pagou?').busca_em_todo_o_historico.find((x) => x.palavra === 'joao')!
+  assert.equal(joao.vezes, 2)
+  assert.equal(joao.total_entradas, 550)
+  assert.deepEqual(joao.por_mes.map((m) => m.mes), ['2026-09', '2026-11'])
+  const gas = historicoDaBase(baseComNomes(), HOJE, 'quanto gastei de gasolina em outubro').busca_em_todo_o_historico
+  assert.deepEqual(gas.map((x) => [x.palavra, x.total_saidas]), [['gasolina', 120]])
+  // Nome de categoria também é achado (compra no cartão conta no dia da compra).
+  assert.equal(historicoDaBase(baseComNomes(), HOJE, 'quanto gastei de material').busca_em_todo_o_historico[0].total_saidas, 226)
+})
+
+caso('o resumo da IA leva o histórico junto', () => {
+  assert.equal(resumoDaBase(baseComNomes(), HOJE, 'quanto o João me pagou?').historico.busca_em_todo_o_historico[0].palavra, 'joao')
+})
+
+caso('cumprimento de verdade recebe a saudação; comentário ou pedido, não', () => {
+  for (const f of ['oi', 'Oi Granninha', 'bom dia!', 'e aí, tudo bem?', 'boa noite granninha, como vai você hoje']) assert.equal(ehCumprimento(f), true, f)
+  for (const f of ['Vc deveria consultar 100% dos lançamentos e tal', 'Precisamos atualizar mt coisa agora']) assert.equal(ehCumprimento(f), false, f)
+})
+
 console.log(`\n${n} casos ok`)
