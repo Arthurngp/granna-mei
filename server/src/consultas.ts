@@ -343,6 +343,8 @@ export function reconhecer(texto: string): Consulta | null {
   if (temValorPorExtenso(t)) return null
   // Pergunta de ranking, comparação ou "qual o maior" não é o total do período: quem sabe responder é a IA, com os números prontos.
   if (/\b(maior|maiores|menor|menores|mais|menos|principal|principais|pesou|pesa|pesaram|compar\w*|media|top|ranking|melhor|pior)\b/.test(t)) return null
+  // Mês pelo nome ("faturamento de novembro"): os períodos daqui não cobrem, e cair em "mes" respondia o mês ATUAL. A IA tem os 13 meses.
+  if (/\b(janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)\b/.test(t)) return null
   if (/\b(fixo|fixos|fixa|fixas)\b/.test(t) && /(gasto|despesa|conta|custo|quanto|quais|lista|mostr)/.test(t)) return { tipo: 'fixas' }
   const periodo: QualPeriodo | null = /\bontem\b/.test(t)
     ? 'ontem'
@@ -365,6 +367,8 @@ export function reconhecer(texto: string): Consulta | null {
     const n = /(\d{1,2})\s+dias/.exec(t)
     return { tipo: 'proximos', dias: n ? Math.min(60, Math.max(1, Number(n[1]))) : 7 }
   }
+  // Pedido de LISTA ("quais contas paguei", "o que lancei", "quem me pagou") não é o total do período: devolver o total era resposta errada.
+  if (/^(o que|lista)\b|\b(quais|quem|lancei|lancamentos?|listar?)\b/.test(t)) return null
   const palavraSaldo = /\bsaldo\b|quanto (eu )?(tenho|tem)\b|quanto (ha|tem) (na|no|em)\b|dinheiro (disponivel|em caixa|na conta|que tenho)|quanto (eu )?(ainda )?(tenho|posso gastar)/.test(t)
   const entrou = /(entrou|entrada|entradas|recebi|recebimento|recebimentos|faturei|faturamento|ganhei|receita)/.test(t)
   const saiu = /(saiu|saida|saidas|gastei|gasto|gastos|despesa|despesas|paguei|pagamentos?)/.test(t)
