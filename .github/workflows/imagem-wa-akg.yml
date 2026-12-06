@@ -22,6 +22,18 @@ jobs:
         with:
           repository: mrifqidaffaaditya/WA-AKG
           ref: ${{ inputs.commit }}
+      # Correção do 405 (Granninha fora de 2026-12-05 21h a 2026-12-06): o WA-AKG anuncia a versão de fetchLatestBaileysVersion(),
+      # que é um número fixo do repositório do Baileys (2.3000.1043857760), e o WhatsApp passou a recusar essa versão por volta de
+      # 2026-12-01 com <failure reason='405'>. Toda reconexão falha; só sessões que nunca caíram seguem de pé.
+      # fetchLatestWaWebVersion() lê a versão viva em web.whatsapp.com/sw.js e, se falhar, cai no mesmo número de antes.
+      # Ref.: WhiskeySockets/Baileys#2943. Falha o build se o trecho mudar, para a correção nunca sumir em silêncio.
+      - name: Usar a versão viva do WhatsApp Web (corrige o 405)
+        run: |
+          f=src/modules/whatsapp/instance.ts
+          test "$(grep -c 'fetchLatestBaileysVersion' "$f")" -eq 2
+          sed -i 's/fetchLatestBaileysVersion/fetchLatestWaWebVersion/g' "$f"
+          grep -n 'fetchLatestWaWebVersion' "$f"
+          ! grep -rn 'fetchLatestBaileysVersion' src
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
         with:
@@ -35,7 +47,7 @@ jobs:
           push: true
           platforms: linux/amd64
           tags: |
-            ghcr.io/arthurngp/wa-akg-grannamei:${{ inputs.commit }}
+            ghcr.io/arthurngp/wa-akg-grannamei:${{ inputs.commit }}-versao-viva
             ghcr.io/arthurngp/wa-akg-grannamei:atual
           labels: org.opencontainers.image.source=https://github.com/Arthurngp/granna-mei
           cache-from: type=gha
