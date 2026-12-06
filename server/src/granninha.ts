@@ -9,7 +9,7 @@ import { temNumeroDeValor, valorConfere } from './numeros.ts'
 import { acessoDe, cadastrosPendentesDoNumero, chaveDoNumero, clientePorNumero, contextoDe, falhou, formatarNumero, historicoRecente, sb, silenciarLembretes, usoDoMes } from './banco.ts'
 import { ehAssuntoDaConta, ehPedidoDeAjuda, responderAjuda } from './ajuda.ts'
 import { ehApagarTudo, respostaBaixa, valorSozinho } from './atalhos.ts'
-import { despedidaDe, RESPOSTA_DESPEDIDA } from './despedida.ts'
+import { despedidaDe, ehCumprimento, RESPOSTA_DESPEDIDA } from './despedida.ts'
 import { AVISO_PERTO_DO_LIMITE, limiteDeMidias, limiteDoCliente, TEXTO_LIMITE_LANCAMENTOS, TEXTO_LIMITE_MIDIAS } from './limite.ts'
 import { ehSair, TEXTO_SAIR } from './retencao.ts'
 import { ErroIA, MARCA_RETOMAR, recadoDaFalhaIA, valeRetomarIA } from './ia-estado.ts'
@@ -1025,7 +1025,7 @@ async function conversar(cliente: { id: string; nome: string; negocio?: string }
     // A IA entendeu que é pergunta; se o pedido é um dos conhecidos, o número sai do código, não da IA.
     const consulta = reconhecer(texto) ?? (it.pergunta ? reconhecer(it.pergunta) : null)
     if (consulta) return { status: 'ok', resposta: responderConsulta(consulta, await carregarBase(cliente.id), hoje), efeitos: {}, intencao: 'pergunta', texto, tokens }
-    const p = await responderPergunta(cliente.id, hoje, it.pergunta ?? texto)
+    const p = await responderPergunta(cliente.id, hoje, it.pergunta ?? texto, texto)
     soma(p.uso)
     return { status: 'ok', resposta: p.texto, efeitos: {}, intencao: 'pergunta', texto, tokens }
   }
@@ -1035,8 +1035,9 @@ async function conversar(cliente: { id: string; nome: string; negocio?: string }
     if (dp === 'silencio') return { status: 'ignorada', resposta: '', efeitos: {}, intencao: 'confirmacao', texto, tokens }
     if (dp) return { status: 'ok', resposta: RESPOSTA_DESPEDIDA[dp], efeitos: {}, intencao: 'despedida', texto, tokens }
   }
-  if (it.intencao === 'saudacao') return { status: 'ok', resposta: MSG.saudacao(nome, texto, !!ctx.poucosRegistros), efeitos: {}, intencao: 'saudacao', texto, tokens }
-  if (it.intencao === 'ajuda') {
+  if (it.intencao === 'saudacao' && ehCumprimento(texto)) return { status: 'ok', resposta: MSG.saudacao(nome, texto, !!ctx.poucosRegistros), efeitos: {}, intencao: 'saudacao', texto, tokens }
+  // "Saudação" que não é cumprimento (comentário, pedido, crítica) é conversa sobre a Granninha: a IA da ajuda responde com o contexto.
+  if (it.intencao === 'ajuda' || it.intencao === 'saudacao') {
     const a = await responderAjuda(texto, nome, ctx.historico)
     if (a.uso) soma(a.uso)
     return { status: 'ok', resposta: a.texto, efeitos: {}, intencao: 'ajuda', texto, tokens }

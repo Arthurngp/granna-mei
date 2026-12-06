@@ -37,6 +37,17 @@ export function despedidaDe(texto: string): Despedida | null {
   return null
 }
 
+const CUMPRIMENTO = /^(oi+|ola+|opa|e ai|eai|eae|fala|salve|bom dia|boa tarde|boa noite|tudo bem|tudo bom|tudo certo|como vai|granninha|granina)\b/
+
+/**
+ * A IA chamou de "saudacao", mas é cumprimento de verdade? Comentário ou pedido sem dinheiro ("vc deveria consultar todos os
+ * lançamentos", "precisamos atualizar muita coisa") recebia "Oi, tô por aqui." (print do Arthur em 2026-12-06).
+ */
+export function ehCumprimento(texto: string): boolean {
+  const t = norm(texto)
+  return t.split(' ').length <= 3 || CUMPRIMENTO.test(t)
+}
+
 export const RESPOSTA_DESPEDIDA: Record<Exclude<Despedida, 'silencio'>, string> = {
   despedida: 'Fechado! Quando voltar é só me mandar o que entrou ou saiu.',
   agradecimento: 'Por nada! Qualquer coisa é só mandar.',
