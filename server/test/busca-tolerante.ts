@@ -88,5 +88,20 @@ await caso('ponta a ponta: os termos_busca da IA de interpretação chegam até 
   assert.equal(c.total_saidas, 270)
 })
 
+await caso('print do Arthur (2026-12-06 21:44): "quando foi meus últimos lançamentos? pfvr" e a insistência "não pode consultar?" chegam à IA com a lista dos últimos, sem resposta fixa no caminho', async () => {
+  semear()
+  E.tabelas.lancamentos = [
+    { user_id: U1, id: 'a1', tipo: 'saida', valor: 35, data: '2026-12-05', descricao: 'almoço', carteira_id: 'nubank', categoria_id: null, pessoal: false, criado_em: '2026-12-05T15:00:00Z' },
+    { user_id: U1, id: 'a2', tipo: 'entrada', valor: 500, data: '2026-12-06', descricao: 'venda bolo', carteira_id: 'nubank', categoria_id: null, pessoal: false, criado_em: '2026-12-06T12:00:00Z' },
+  ]
+  const pergunta = { intencao: 'pergunta', acoes: [], pergunta: 'quais foram meus últimos lançamentos?', correcao: null, falta: null, termos_busca: [] }
+  ia.regras = [[/lançamentos|consultar/, pergunta]]
+  for (const texto of ['Granninha, quando foi\nMeus últimos lançamentos?\nPf R\nPfvr', 'Vc não pode consultar e pegar de lá?']) {
+    ia.ultimoResumo = null
+    assert.equal(await msg(texto), 'RESPOSTA-DA-IA', texto)
+    assert.deepEqual(ia.ultimoResumo!.historico.ultimos_lancamentos.map((l: { descricao: string }) => l.descricao), ['venda bolo', 'almoço'], texto)
+  }
+})
+
 fim()
 process.exit(0)

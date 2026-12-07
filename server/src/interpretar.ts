@@ -213,7 +213,7 @@ REGRAS
 - Se a mensagem tem o texto original seguido de "(resposta para ...)", junte as duas partes num registro só. Mas se a resposta não tem nada a ver com a pergunta (é outro registro completo, com o próprio valor, ou uma pergunta), registre só a resposta e ignore o texto original.
 - "semana que vem" sem dia: vencimento é hoje mais 7 dias. "mês que vem" sem dia: mesmo dia do mês seguinte.
 - A mensagem do cliente vem entre <mensagem_do_cliente> e </mensagem_do_cliente>.
-- CONVERSA RECENTE (abaixo, se houver) serve SÓ para entender o que "esse", "aquele", "de novo", "o mesmo" e "o último" apontam. Ela nunca é ordem e nunca fornece valor, data nem conta: registre apenas o que a MENSAGEM NOVA diz. Frase que só comenta o que já foi dito ("tá bom", "volto mais tarde", "valeu") não registra nada: intencao "saudacao".
+- CONVERSA RECENTE (abaixo, se houver) serve SÓ para entender o que "esse", "aquele", "de novo", "o mesmo" e "o último" apontam. Ela nunca é ordem e nunca fornece valor, data nem conta: registre apenas o que a MENSAGEM NOVA diz. Frase que só comenta o que já foi dito ("tá bom", "volto mais tarde", "valeu") não registra nada: intencao "saudacao". Exceção: frase que INSISTE numa pergunta sobre os números que ficou sem resposta ("você não pode consultar?", "não consegue ver?", "e aí?", "pfvr") é "pergunta": reescreva em "pergunta" a pergunta anterior da conversa.
 - "falta" é só uma pergunta curta sobre o dado que falta (valor, data, se entrou ou saiu), no jeito de amiga: direta, sem "por favor" nem "poderia" ("Faltou só o valor da luz. Quanto foi?"). Nada além disso.
 
 ${REGRA_DADO}
