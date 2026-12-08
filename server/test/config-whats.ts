@@ -184,6 +184,7 @@ await caso('pergunta própria da conversa vem primeiro: a da configuração espe
   await confirmar()
   await fala('4')
   E.tabelas.carteiras.push({ user_id: NOVA, id: 'din', nome: 'Dinheiro', tipo: 'dinheiro', saldo_inicial: 0, padrao: false, fechamento: null, vencimento: null, conta_pagamento_id: null })
+  for (const c of E.tabelas.carteiras) if (c.user_id === NOVA) c.padrao = false // sem principal: a marmita pergunta a conta
   ia.regras = [[/marmita/, acoes(acao({ valor: 18, descricao: 'Marmita', meio: null, carteira_id: null, categoria_id: null }))]]
   const p = await fala('comprei uma marmita de 18')
   assert.match(p, /saiu de qual conta\?/)

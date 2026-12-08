@@ -498,6 +498,9 @@ export const saldoNoBanco = (carteira: string) => {
 
 let n = 0
 let falhas = 0
+/** Cliente sem conta principal marcada: sem dizer o meio, a Granninha volta a perguntar a conta (é o cenário dos testes da pergunta). */
+export const semPrincipal = () => { for (const c of E.tabelas.carteiras) if (c.user_id === U1) c.padrao = false }
+
 export async function caso(nome: string, fn: () => Promise<void>) {
   semear()
   try {

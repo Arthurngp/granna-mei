@@ -8,7 +8,7 @@
  *   npx tsx test/pendente.ts
  */
 import assert from 'node:assert/strict'
-import { acao, acoes, caso, E, fim, ia, lancsU1, msg, msgFoto, NUM } from './_falsos.ts'
+import { acao, acoes, caso, E, fim, ia, lancsU1, msg, msgFoto, NUM, semPrincipal } from './_falsos.ts'
 
 const pendente = () => (E.tabelas.conversas ?? []).find((c) => c.telefone === NUM)?.pendente as { tipo?: string; pergunta?: string } | null | undefined
 // Sem o meio de pagamento e com mais de uma carteira, o próprio código pergunta "Pagou como?".
@@ -17,6 +17,7 @@ const PEDE_CONTA = acoes(acao({ valor: 12, descricao: 'Pão', meio: null }))
 /* ---------------- pergunta em aberto ---------------- */
 
 await caso('IA fora no meio: a pergunta em aberto NÃO se perde', async () => {
+  semPrincipal()
   ia.regras = [[/pão/, PEDE_CONTA]]
   const r = await msg('paguei 12 de pão')
   assert.match(r, /saiu de qual conta\?/)
@@ -47,6 +48,7 @@ await caso('deu certo: a pergunta sai do caminho', async () => {
 })
 
 await caso('pergunta nova gravada depois não é apagada por engano', async () => {
+  semPrincipal()
   ia.regras = [[/pão/, PEDE_CONTA]]
   await msg('paguei 12 de pão')
   await msg('1')
@@ -57,6 +59,7 @@ await caso('pergunta nova gravada depois não é apagada por engano', async () =
 })
 
 await caso('erro de verdade (banco de conversas fora) não engole a pergunta', async () => {
+  semPrincipal()
   ia.regras = [[/pão/, PEDE_CONTA]]
   await msg('paguei 12 de pão')
   assert.equal(pendente()?.tipo, 'pergunta')
@@ -110,6 +113,7 @@ await caso('correção de lançamento sem foto continua sem foto', async () => {
 /* ---------------- conta que a pessoa usou e não tem cadastrada ---------------- */
 
 await caso('insistir numa conta que não existe não deixa a pessoa sem saída', async () => {
+  semPrincipal()
   // O caso do Matheus (cliente real, 16/11/2026): ele pagou com um cartão que não tinha cadastrado,
   // respondeu "foi no cartão de débito dentro do cartão C6 Bank" e recebeu a MESMA pergunta. Insistiu
   // uma vez e desistiu; o gasto dele nunca foi registrado.
@@ -132,6 +136,7 @@ await caso('insistir numa conta que não existe não deixa a pessoa sem saída',
 })
 
 await caso('a saída aparece também quando é entrada de dinheiro', async () => {
+  semPrincipal()
   ia.regras = [[/recebi/, acoes(acao({ valor: 80, movimento: 'entrada', categoria_id: 'vendas', descricao: 'Venda', meio: null, carteira_id: null }))]]
   const r = await msg('recebi 80 de venda')
   assert.match(r, /caiu em qual conta\?/)

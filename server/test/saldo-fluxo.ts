@@ -7,7 +7,7 @@
  * Caso de origem (2026-11-18): o Arthur lançou R$ 6 e o saldo não desceu.
  */
 import assert from 'node:assert/strict'
-import { acao, acoes, caso, E, fim, HOJE, ia, lancsU1, msg, saldoNoBanco, SEM_ACAO, somaDias, U1 } from './_falsos.ts'
+import { acao, acoes, caso, E, fim, HOJE, ia, lancsU1, msg, saldoNoBanco, SEM_ACAO, somaDias, U1, semPrincipal } from './_falsos.ts'
 
 /* ---------------- casos ---------------- */
 
@@ -72,7 +72,16 @@ await caso('entrada sobe o saldo e mostra', async () => {
   assert.match(r, /Saldo Nubank: R\$ 1\.150,00/)
 })
 
-await caso('sem dizer o meio e com mais de uma conta, a Granninha PERGUNTA em vez de chutar a conta', async () => {
+await caso('sem dizer o meio, com conta principal: anota na principal e diz qual usou (pedido do Arthur, 2026-12-08)', async () => {
+  ia.regras = [[/café/, acoes(acao({ valor: 10, descricao: 'Café', carteira_id: null, meio: null }))]]
+  const r = await msg('gastei 10 de café')
+  assert.match(r, /saiu R\$ 10,00/, r)
+  assert.match(r, /Usei o Nubank, sua conta principal\. Se foi em outra conta, é só me dizer\./, r)
+  assert.equal(saldoNoBanco('nubank'), 990)
+})
+
+await caso('sem dizer o meio e com mais de uma conta e SEM principal, a Granninha PERGUNTA em vez de chutar a conta', async () => {
+  semPrincipal()
   ia.regras = [[/gastei 6/, acoes(acao({ valor: 6, meio: null }))]]
   const r = await msg('gastei 6 no mercado')
   assert.match(r, /saiu de qual conta\?/)

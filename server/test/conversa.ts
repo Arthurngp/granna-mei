@@ -11,7 +11,7 @@
  *   npx tsx test/conversa.ts
  */
 import assert from 'node:assert/strict'
-import { acao, acoes, caso, E, fim, HOJE, ia, lancsU1, msg, msgCompleta, msgFoto, msgPdf, NUM, SEM_ACAO, somaDias, U1 } from './_falsos.ts'
+import { acao, acoes, caso, E, fim, HOJE, ia, lancsU1, msg, msgCompleta, msgFoto, msgPdf, NUM, SEM_ACAO, somaDias, U1, semPrincipal } from './_falsos.ts'
 
 const { construirHabitos, habitoDeCarteira } = await import('../src/interpretar.ts')
 const { reconhecer } = await import('../src/consultas.ts')
@@ -53,6 +53,7 @@ await caso('quem sempre paga a luz no Nubank não é perguntado: anota direto e 
 })
 
 await caso('sem hábito (contas misturadas ou uma vez só), continua perguntando', async () => {
+  semPrincipal()
   hist('saida', 'Gasolina', 'dinheiro', 10); hist('saida', 'Gasolina', 'nubank', 40)
   ia.regras = [[/gasolina/, acoes(acao({ valor: 40, descricao: 'Gasolina', meio: null, carteira_id: null }))]]
   const r = await msg('gastei 40 de gasolina')
@@ -78,6 +79,7 @@ await caso('o hábito vale para entrada também', async () => {
 /* ---------- perguntas mais claras ---------- */
 
 await caso('a pergunta de conta diz o valor e tem um rodapé curto', async () => {
+  semPrincipal()
   ia.regras = [[/aluguel/, acoes(acao({ valor: 900, descricao: 'Aluguel do ponto', meio: null, carteira_id: null }))], [/serviço/, acoes(acao({ valor: 300, descricao: 'Serviço', movimento: 'entrada', categoria_id: 'vendas', meio: null, carteira_id: null }))]]
   const a = await msg('paguei o aluguel 900')
   assert.match(a, /^Aluguel do ponto de R\$ 900,00: saiu de qual conta\?\n1\. Nubank\n2\. Dinheiro\n3\. Cartão Inter\n\nOutra conta\? Cadastre em .*\/ajustes e me mande de novo\.$/, a)
@@ -121,6 +123,7 @@ await caso('a IA de perguntas recebe os números por palavra, já somados, e a r
 /* ---------- correção com pergunta aberta ---------- */
 
 await caso('"não foi 200, foi 250" com a pergunta aberta corrige o registro que espera, e a pergunta segue', async () => {
+  semPrincipal()
   E.tabelas.conversas = [{ telefone: NUM, user_id: U1, pendente: { tipo: 'pergunta', texto: 'recebi 200 do João', pergunta: 'x', opcoes: [{ id: 'nubank', nome: 'Nubank' }, { id: 'dinheiro', nome: 'Dinheiro' }], forcar: {}, origem: 'texto' }, atualizado_em: new Date().toISOString() }]
   ia.regras = [
     [/não foi 200, foi 250/, { ...SEM_ACAO, intencao: 'corrigir', correcao: 'foi 250' }],
