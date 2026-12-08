@@ -3,7 +3,7 @@
  *   npx tsx test/sobras-conversa.ts
  */
 import assert from 'node:assert/strict'
-import { acao, acoes, caso, fim, ia, lancsU1, msg, SEM_ACAO } from './_falsos.ts'
+import { acao, acoes, caso, fim, HOJE, ia, lancsU1, msg, SEM_ACAO, somaDias } from './_falsos.ts'
 
 const { dataImpossivel, desfazerOutro, reclamacao, textoParaMostrar, verboSozinho } = await import('../src/atalhos.ts')
 const { ehAssuntoDaConta } = await import('../src/ajuda.ts')
@@ -105,5 +105,54 @@ await caso('"gastei 50 dia 31/02" avisa que a data não existe e não grava', as
   const r = await msg('gastei 50 dia 31/02')
   assert.match(r, /31\/02 não existe/, r)
   assert.equal(lancsU1().filter((l) => l.valor === 50).length, 0)
+})
+
+await caso('"tá errado isso" e depois "era 65": corrige o último (antes virava "Não achei essa conta em aberto")', async () => {
+  ia.regras = [
+    [/Correção: era 65/, gas(65)],
+    [/era 65/, { ...SEM_ACAO, intencao: 'acoes', acoes: [acao({ tipo_acao: 'baixar_conta', valor: 65, descricao: 'Conta' })] }], // como a IA real leu
+    [/gasolina/, gas(60)],
+  ]
+  await msg('gastei 60 de gasolina')
+  await msg('tá errado isso')
+  const r = await msg('era 65')
+  assert.match(r, /corrigi/i, r)
+  assert.deepEqual(lancsU1().filter((l) => l.descricao === 'Gasolina').map((l) => l.valor), [65])
+})
+
+await caso('"tá errado isso" e depois um lançamento novo: o lançamento novo vale sozinho', async () => {
+  ia.regras = [[/uber/, acoes(acao({ valor: 25, descricao: 'Uber', categoria_id: 'transporte', carteira_id: 'nubank' }))], [/gasolina/, gas(60)]]
+  await msg('gastei 60 de gasolina')
+  await msg('tá errado isso')
+  await msg('gastei 25 de uber')
+  assert.deepEqual(lancsU1().map((l) => `${l.descricao} ${l.valor}`).sort(), ['Gasolina 60', 'Uber 25'])
+})
+
+await caso('"paguei" + "80 de material" vira "paguei 80 de material" (sem o "(resposta para ...)" que a IA lia como conta)', async () => {
+  ia.regras = [
+    [/\(resposta para/, { ...SEM_ACAO, intencao: 'acoes', acoes: [acao({ tipo_acao: 'baixar_conta', valor: 80, descricao: 'Conta' })] }],
+    [/paguei 80 de material/, acoes(acao({ valor: 80, descricao: 'Material', carteira_id: 'nubank' }))],
+  ]
+  await msg('paguei')
+  const r = await msg('80 de material')
+  assert.match(r, /R\$ 80,00/, r)
+  assert.deepEqual(lancsU1().filter((l) => l.descricao === 'Material').map((l) => l.valor), [80])
+})
+
+await caso('"ta errado" e depois "foi ontem" (a IA leu como saudação): corrige a data; "oi" continua sendo oi', async () => {
+  ia.regras = [[/Correção: foi ontem/, gas(60)], [/foi ontem/, { ...SEM_ACAO, intencao: 'saudacao' }], [/^[\s\S]*\boi\b/, { ...SEM_ACAO, intencao: 'saudacao' }], [/gasolina/, gas(60)]]
+  await msg('gastei 60 de gasolina')
+  await msg('ta errado')
+  const r = await msg('foi ontem')
+  assert.match(r, /corrigi/i, r)
+  assert.equal(lancsU1().filter((l) => l.descricao === 'Gasolina')[0].data, somaDias(HOJE, -1))
+})
+await caso('"ta errado" e depois "oi": é cumprimento, não mexe no lançamento', async () => {
+  ia.regras = [[/^[\s\S]*\boi\b/, { ...SEM_ACAO, intencao: 'saudacao' }], [/gasolina/, gas(60)]]
+  await msg('gastei 60 de gasolina')
+  await msg('ta errado')
+  const r = await msg('oi')
+  assert.doesNotMatch(r, /corrigi/i, r)
+  assert.deepEqual(lancsU1().filter((l) => l.descricao === 'Gasolina').map((l) => l.valor), [60])
 })
 fim()

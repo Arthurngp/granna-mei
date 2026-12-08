@@ -557,7 +557,7 @@ async function conversar(cliente: { id: string; nome: string; negocio?: string }
 
   // Pergunta em aberto (ex.: "qual foi o valor?") ou importação de extrato esperando um sim.
   const { data: conv } = await sb.from('conversas').select('pendente,atualizado_em').eq('telefone', telefone).maybeSingle()
-  const pend = conv?.pendente as { tipo?: string; texto?: string; pergunta?: string; transacoes?: Transacao[]; opcoes?: Opcao[]; anexo?: string; forcar?: { carteira?: string; pessoal?: boolean }; documento?: { valor: number; movimento: 'entrada' | 'saida' }; origem?: Origem; acoes?: Acao[]; anteriorMsg?: string; confirmaValor?: boolean } | null
+  const pend = conv?.pendente as { tipo?: string; texto?: string; pergunta?: string; transacoes?: Transacao[]; opcoes?: Opcao[]; anexo?: string; forcar?: { carteira?: string; pessoal?: boolean }; documento?: { valor: number; movimento: 'entrada' | 'saida' }; origem?: Origem; acoes?: Acao[]; anteriorMsg?: string; confirmaValor?: boolean; juntarDireto?: boolean } | null
   const fresco = conv && Date.now() - new Date(conv.atualizado_em).getTime() < 30 * 60_000
   // A pergunta em aberto NÃO é apagada aqui. Antes era, e se a transcrição ou a IA falhassem no meio
   // a pergunta sumia: o "2" seguinte chegava sem contexto. Quem apaga é o processar(), só quando
@@ -907,7 +907,9 @@ async function conversar(cliente: { id: string; nome: string; negocio?: string }
     }
     if (esc?.id === NEGOCIO || esc?.id === PESSOAL) forcar.pessoal = esc.id === PESSOAL
     else if (esc) forcar.carteira = esc.id
-    texto = `${pend.texto}\n(resposta para "${(pend.pergunta ?? '').split('\n')[0]}"): ${esc ? (esc.id === BOLETO ? 'no boleto ou carnê' : esc.id === NEGOCIO ? 'é do negócio' : esc.id === PESSOAL ? 'é pessoal, da casa' : esc.nome) : texto}`
+    // "paguei" + "80 de material": vira a frase que ela teria escrito. Com o "(resposta para ...)" no meio, a IA lia como baixa de conta.
+    if (pend.juntarDireto && !esc) texto = `${pend.texto} ${texto}`
+    else texto = `${pend.texto}\n(resposta para "${(pend.pergunta ?? '').split('\n')[0]}"): ${esc ? (esc.id === BOLETO ? 'no boleto ou carnê' : esc.id === NEGOCIO ? 'é do negócio' : esc.id === PESSOAL ? 'é pessoal, da casa' : esc.nome) : texto}`
   }
 
   // Pergunta de número ("qual meu saldo?", "quanto entrou hoje?"): responde por código, sem IA. O número é o mesmo do painel.
@@ -935,7 +937,7 @@ async function conversar(cliente: { id: string; nome: string; negocio?: string }
   if (queixa) {
     const ult = await ultimaComEfeito(cliente.id)
     const resposta = queixa === 'errado'
-      ? ult ? `Me diz o que tá errado no último ("${textoParaMostrar(ult.texto)}"): o valor, a data, a conta ou a categoria? Se quiser tirar, responde DESFAZER.` : 'Me conta o que tá errado que eu arrumo.'
+      ? ult ? (await guardar({ tipo: 'corrigir_ultimo', anteriorMsg: ult.id }), `Me diz o que tá errado no último ("${textoParaMostrar(ult.texto)}"): o valor, a data, a conta ou a categoria? Se quiser tirar, responde DESFAZER.`) : 'Me conta o que tá errado que eu arrumo.'
       : `Poxa, desculpa. Me conta o que você tentou fazer e o que aconteceu, que eu resolvo.${ult ? ' Se foi algo que anotei errado, responde DESFAZER que eu tiro o último.' : ''}`
     return { status: 'ok', resposta, efeitos: {}, intencao: 'ajuda', texto, tokens }
   }
@@ -949,7 +951,7 @@ async function conversar(cliente: { id: string; nome: string; negocio?: string }
   if (verbo) {
     const entra = /recebi|vendi|ganhei|entrou|caiu/.test(verbo)
     const pergunta = entra ? 'Quanto entrou e de quem (ou do quê)?' : 'Quanto foi e com o quê?'
-    await guardar({ tipo: 'pergunta', texto, pergunta, forcar: {}, origem: tipo })
+    await guardar({ tipo: 'pergunta', texto, pergunta, forcar: {}, origem: tipo, juntarDireto: true })
     return { status: 'pergunta', resposta: pergunta, efeitos: {}, intencao: 'acoes', texto, tokens }
   }
   // Só um valor ("150", "R$ 1.250,50"): é o valor de alguma coisa. Pergunta "de quê? entrou ou saiu?" e guarda a pergunta,
@@ -963,6 +965,13 @@ async function conversar(cliente: { id: string; nome: string; negocio?: string }
 
   let it = await interpretar(texto, ctx, { forcarCarteira: forcar.carteira, forcarPessoal: forcar.pessoal, documento })
   soma(it.uso)
+  // Resposta a "Me diz o que tá errado no último": "era 65" é a correção dele (antes a IA lia como baixa de conta). Lançamento novo, pergunta e
+  // DESFAZER seguem normais.
+  if (pend?.tipo === 'corrigir_ultimo' && fresco && !documento && !anexo && it.intencao !== 'desfazer' && it.intencao !== 'pergunta' && !(it.intencao === 'saudacao' && /^(oi+|ola|opa|e ai|eai|bom dia|boa tarde|boa noite|hey|salve|fala)\b/i.test(texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim())) && texto.length <= 80 &&
+    !/^(gastei|paguei|recebi|comprei|vendi|ganhei|transferi)\b/i.test(texto.trim())) {
+    saida.consumiu = true
+    it = { ...it, intencao: 'corrigir', correcao: it.correcao ?? texto }
+  }
   // "Não foi 200, foi 250" com a pergunta ainda aberta: corrige o que está esperando resposta, em vez de dizer que não achou nada
   // (e deixar o registro se perder).
   if (it.intencao === 'corrigir' && pend?.tipo === 'pergunta' && fresco && pend.texto && !continua) {
