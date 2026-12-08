@@ -57,7 +57,9 @@ const textoDe = (ev: EventoGateway) => (ev.data?.content ?? '').trim()
 export function ehSozinha(texto: string): boolean {
   const t = texto.trim()
   if (!t) return false
-  if (/^\d{1,2}$/.test(t)) return true // opção de uma pergunta ("2")
+  // Opção de uma pergunta ("2"). Dois dígitos é valor ("gastei" / "50" / "no mercado" não juntava, provocação de 2026-12-07); a resposta
+  // de uma pergunta em aberto já sai sozinha pelo primeiraSozinha.
+  if (/^\d$/.test(t)) return true
   if (/\b\d{6}\b/.test(t) && t.length <= 60) return true // código de confirmação do número
   if (/^desfa[zç]/i.test(t)) return true
   if (ehSair(t)) return true

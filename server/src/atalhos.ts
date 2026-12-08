@@ -7,6 +7,37 @@
  *  - número sozinho ("150", "R$ 1.250,50"): é o valor de alguma coisa. Vai perguntar "de quê? entrou ou saiu?", e
  *    não responder "isso eu não sei te ajudar".
  */
+/** "desfaz o primeiro", "apaga o anterior", "o outro": não é o último, então tem que perguntar qual (provocação de 2026-12-07 desfez o último). */
+export const desfazerOutro = (texto: string) => /\b(primeir[oa]|anterior|penultim[oa]|outr[oa]|de antes|do meio|segund[oa]|terceir[oa])\b/.test(norm(texto))
+
+/** "gastei", "paguei" ou "recebi" sozinho (rajada picada ou mensagem cortada): devolve o verbo, para perguntar quanto e de quê. */
+export function verboSozinho(texto: string): string | null {
+  const m = /^(gastei|paguei|recebi|comprei|vendi|ganhei|entrou|saiu|caiu)( um| uma| uns| umas)?( dinheiro| grana| valor| um pix| pix)?$/.exec(norm(texto))
+  return m ? m[1] : null
+}
+
+/** Reclamação curta sem dizer o quê ("tá errado isso", "isso não funciona"): antes virava saudação ("Tô por aqui"). */
+export function reclamacao(texto: string): 'errado' | 'nao_funciona' | null {
+  const t = norm(texto).replace(/\b(isso|isto|ai|aqui|ae|tudo|ne|mano|cara|pô|po)\b/g, ' ').replace(/\s+/g, ' ').trim()
+  if (/^(ta|esta|tá|ficou|saiu|veio)? ?(errad[oa]|erro)$|^(voce|vc|tu) (errou|anotou errado)$|^errou$|^anotou errado$/.test(t)) return 'errado'
+  if (/^(nao|n) (ta |esta )?(funciona|funcionando|deu certo|presta)$|^(bugou|travou|ta bugado|deu erro|nada funciona)$/.test(t)) return 'nao_funciona'
+  return null
+}
+
+/** Data que não existe no calendário ("dia 31/02", "dia 32"): devolve como a pessoa escreveu, para pedir a certa. null se não há ou se existe. */
+export function dataImpossivel(texto: string): string | null {
+  const m = /\bdia (\d{1,2})(?:\/(\d{1,2}))?\b/.exec(norm(texto).replace(/ (\d{1,2}) (\d{1,2})\b/, ' $1/$2'))
+  if (!m) return null
+  const dia = Number(m[1])
+  const mes = m[2] ? Number(m[2]) : null
+  // Ano bissexto para o 29/02 não virar falso alarme.
+  const ok = dia >= 1 && (mes === null ? dia <= 31 : mes >= 1 && mes <= 12 && dia <= new Date(Date.UTC(2024, mes, 0)).getUTCDate())
+  return ok ? null : m[2] ? `${m[1]}/${m[2]}` : `dia ${m[1]}`
+}
+
+/** O texto guardado da mensagem, para mostrar: só a primeira linha (a resposta a uma pergunta vem colada embaixo, "(resposta para ...)"). */
+export const textoParaMostrar = (t: string) => t.split('\n')[0].slice(0, 120)
+
 const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim()
 
 const VERBO_APAGAR = '(apaga|apague|apagar|limpa|limpe|limpar|zera|zere|zerar|deleta|delete|deletar|exclui|exclua|excluir|remove|remova|remover)'

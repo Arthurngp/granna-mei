@@ -38,13 +38,13 @@ await caso('"na verdade foi ontem": a data muda de verdade e o Antes/Agora mostr
 
 await caso('correção que não muda nada não diz "corrigi" e não mexe no lançamento', async () => {
   ia.regras = [
-    [/Correção: tá errado/, mercado()],
-    [/tá errado isso/, { ...SEM_ACAO, intencao: 'corrigir', correcao: 'tá errado' }],
+    [/Correção: corrige aí/, mercado()],
+    [/corrige o mercado aí/, { ...SEM_ACAO, intencao: 'corrigir', correcao: 'corrige aí' }],
     [/mercado/, mercado()],
   ]
   await msg('gastei 45 no mercado')
   const id = lancsU1().find((l) => l.descricao === 'Mercado')!.id
-  const r = await msg('tá errado isso')
+  const r = await msg('corrige o mercado aí')
   assert.doesNotMatch(r, /corrigi/i, r)
   assert.match(r, /Não mudei nada/, r)
   assert.deepEqual(lancsU1().filter((l) => l.descricao === 'Mercado').map((l) => l.id), [id], 'o mesmo lançamento, intacto')

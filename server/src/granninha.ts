@@ -8,14 +8,14 @@ import { contextoIA } from './ia-config.ts'
 import { temNumeroDeValor, valorConfere } from './numeros.ts'
 import { acessoDe, cadastrosPendentesDoNumero, chaveDoNumero, clientePorNumero, contextoDe, falhou, formatarNumero, historicoRecente, sb, silenciarLembretes, usoDoMes } from './banco.ts'
 import { ehAssuntoDaConta, ehPedidoDeAjuda, responderAjuda } from './ajuda.ts'
-import { ehApagarTudo, respostaBaixa, valorSozinho } from './atalhos.ts'
+import { dataImpossivel, desfazerOutro, ehApagarTudo, reclamacao, respostaBaixa, textoParaMostrar, valorSozinho, verboSozinho } from './atalhos.ts'
 import { despedidaDe, ehCumprimento, RESPOSTA_DESPEDIDA } from './despedida.ts'
 import { AVISO_PERTO_DO_LIMITE, limiteDeMidias, limiteDoCliente, TEXTO_LIMITE_LANCAMENTOS, TEXTO_LIMITE_MIDIAS } from './limite.ts'
 import { ehSair, TEXTO_SAIR } from './retencao.ts'
 import { ErroIA, MARCA_RETOMAR, recadoDaFalhaIA, valeRetomarIA } from './ia-estado.ts'
 import { avisoDeRetirada, categoriaDeNegocio, ehDoNegocio } from './retirada.ts'
 import { faturaDe } from './cartao.ts'
-import { executar, reverter, ultimaComEfeito, ultimaMensagem, type Efeitos, type Origem } from './executar.ts'
+import { executar, reverter, ultimaComEfeito, ultimasComEfeito, ultimaMensagem, type Efeitos, type Origem } from './executar.ts'
 import { baixarMidia } from './gateway.ts'
 import { ehDoSimulador } from './simulador.ts'
 import { BOLETO, conferir, interpretar, NEGOCIO, opcaoEscolhida, PESSOAL, type Acao, type Contexto, type Opcao } from './interpretar.ts'
@@ -557,7 +557,7 @@ async function conversar(cliente: { id: string; nome: string; negocio?: string }
 
   // Pergunta em aberto (ex.: "qual foi o valor?") ou importação de extrato esperando um sim.
   const { data: conv } = await sb.from('conversas').select('pendente,atualizado_em').eq('telefone', telefone).maybeSingle()
-  const pend = conv?.pendente as { tipo?: string; texto?: string; pergunta?: string; transacoes?: Transacao[]; opcoes?: Opcao[]; anexo?: string; forcar?: { carteira?: string; pessoal?: boolean }; documento?: { valor: number; movimento: 'entrada' | 'saida' }; origem?: Origem; acoes?: Acao[]; anteriorMsg?: string; confirmaValor?: boolean } | null
+  const pend = conv?.pendente as { tipo?: string; texto?: string; pergunta?: string; transacoes?: Transacao[]; opcoes?: Opcao[]; anexo?: string; forcar?: { carteira?: string; pessoal?: boolean }; documento?: { valor: number; movimento: 'entrada' | 'saida' }; origem?: Origem; acoes?: Acao[]; anteriorMsg?: string; confirmaValor?: boolean; juntarDireto?: boolean } | null
   const fresco = conv && Date.now() - new Date(conv.atualizado_em).getTime() < 30 * 60_000
   // A pergunta em aberto NÃO é apagada aqui. Antes era, e se a transcrição ou a IA falhassem no meio
   // a pergunta sumia: o "2" seguinte chegava sem contexto. Quem apaga é o processar(), só quando
@@ -782,6 +782,19 @@ async function conversar(cliente: { id: string; nome: string; negocio?: string }
     }
   }
 
+  // Resposta a "Qual eu desfaço?": desfaz o escolhido, se ele ainda está lá para desfazer.
+  if (pend?.tipo === 'desfazer_qual' && fresco && pend.opcoes?.length) {
+    const esc = opcaoEscolhida(texto, pend.opcoes)
+    if (esc || naoParaAnotar(texto)) saida.consumiu = true
+    if (!esc && naoParaAnotar(texto)) return { status: 'ok', resposta: 'Beleza, não desfiz nada.', efeitos: {}, intencao: 'desfazer', texto, tokens }
+    if (esc) {
+      const alvo = (await ultimasComEfeito(cliente.id, 10)).find((m) => m.id === esc.id)
+      if (!alvo) return { status: 'ok', resposta: 'Esse já tinha sido desfeito, então não mexi em nada.', efeitos: {}, intencao: 'desfazer', texto, tokens }
+      await reverter(cliente.id, alvo.efeitos)
+      await sb.from('mensagens').update({ desfeita: true }).eq('id', alvo.id).eq('user_id', cliente.id)
+      return { status: 'ok', resposta: `Pronto, desfiz: "${textoParaMostrar(alvo.texto)}"${await saldoDepois(cliente.id, null)}`, efeitos: {}, intencao: 'desfazer', texto, tokens }
+    }
+  }
   // Resposta à pergunta "quer desfazer o anterior também?" depois de dois DESFAZER seguidos.
   if (pend?.tipo === 'desfazer_mais' && fresco && pend.anteriorMsg) {
     const r = respostaSimNao(texto)
@@ -795,7 +808,7 @@ async function conversar(cliente: { id: string; nome: string; negocio?: string }
       }
       await reverter(cliente.id, alvo.efeitos)
       await sb.from('mensagens').update({ desfeita: true }).eq('id', alvo.id).eq('user_id', cliente.id)
-      return { status: 'ok', resposta: `Pronto, desfiz também: "${alvo.texto.slice(0, 120)}"${await saldoDepois(cliente.id, null)}`, efeitos: {}, intencao: 'desfazer', texto, tokens }
+      return { status: 'ok', resposta: `Pronto, desfiz também: "${textoParaMostrar(alvo.texto)}"${await saldoDepois(cliente.id, null)}`, efeitos: {}, intencao: 'desfazer', texto, tokens }
     }
   }
 
@@ -894,7 +907,9 @@ async function conversar(cliente: { id: string; nome: string; negocio?: string }
     }
     if (esc?.id === NEGOCIO || esc?.id === PESSOAL) forcar.pessoal = esc.id === PESSOAL
     else if (esc) forcar.carteira = esc.id
-    texto = `${pend.texto}\n(resposta para "${(pend.pergunta ?? '').split('\n')[0]}"): ${esc ? (esc.id === BOLETO ? 'no boleto ou carnê' : esc.id === NEGOCIO ? 'é do negócio' : esc.id === PESSOAL ? 'é pessoal, da casa' : esc.nome) : texto}`
+    // "paguei" + "80 de material": vira a frase que ela teria escrito. Com o "(resposta para ...)" no meio, a IA lia como baixa de conta.
+    if (pend.juntarDireto && !esc) texto = `${pend.texto} ${texto}`
+    else texto = `${pend.texto}\n(resposta para "${(pend.pergunta ?? '').split('\n')[0]}"): ${esc ? (esc.id === BOLETO ? 'no boleto ou carnê' : esc.id === NEGOCIO ? 'é do negócio' : esc.id === PESSOAL ? 'é pessoal, da casa' : esc.nome) : texto}`
   }
 
   // Pergunta de número ("qual meu saldo?", "quanto entrou hoje?"): responde por código, sem IA. O número é o mesmo do painel.
@@ -917,6 +932,28 @@ async function conversar(cliente: { id: string; nome: string; negocio?: string }
   if (!continua && !documento && !anexo && ehApagarTudo(texto)) {
     return { status: 'ok', resposta: MSG.apagarTudo, efeitos: {}, intencao: 'ajuda', texto, tokens }
   }
+  // Reclamação sem dizer o quê: antes virava saudação ("Oi! Tô por aqui"). Aponta o último registro e o caminho de corrigir.
+  const queixa = !continua && !documento && !anexo ? reclamacao(texto) : null
+  if (queixa) {
+    const ult = await ultimaComEfeito(cliente.id)
+    const resposta = queixa === 'errado'
+      ? ult ? (await guardar({ tipo: 'corrigir_ultimo', anteriorMsg: ult.id }), `Me diz o que tá errado no último ("${textoParaMostrar(ult.texto)}"): o valor, a data, a conta ou a categoria? Se quiser tirar, responde DESFAZER.`) : 'Me conta o que tá errado que eu arrumo.'
+      : `Poxa, desculpa. Me conta o que você tentou fazer e o que aconteceu, que eu resolvo.${ult ? ' Se foi algo que anotei errado, responde DESFAZER que eu tiro o último.' : ''}`
+    return { status: 'ok', resposta, efeitos: {}, intencao: 'ajuda', texto, tokens }
+  }
+  // "gastei 50 dia 31/02": a data não existe. A IA ignorava e anotava em outro dia; pede a certa antes de gravar.
+  const semData = !documento && !anexo ? dataImpossivel(texto) : null
+  if (semData) {
+    return { status: 'ok', resposta: `Hmm, ${semData} não existe no calendário. Me manda de novo com o dia certo que eu anoto.`, efeitos: {}, intencao: 'acoes', texto, tokens }
+  }
+  // "gastei" sozinho: pergunta e guarda, para a próxima ("50 no mercado") fechar o registro junto. Antes ia para a ajuda genérica.
+  const verbo = !continua && !documento && !anexo ? verboSozinho(texto) : null
+  if (verbo) {
+    const entra = /recebi|vendi|ganhei|entrou|caiu/.test(verbo)
+    const pergunta = entra ? 'Quanto entrou e de quem (ou do quê)?' : 'Quanto foi e com o quê?'
+    await guardar({ tipo: 'pergunta', texto, pergunta, forcar: {}, origem: tipo, juntarDireto: true })
+    return { status: 'pergunta', resposta: pergunta, efeitos: {}, intencao: 'acoes', texto, tokens }
+  }
   // Só um valor ("150", "R$ 1.250,50"): é o valor de alguma coisa. Pergunta "de quê? entrou ou saiu?" e guarda a pergunta,
   // para a resposta seguinte ("recebi da Juliana") fechar o registro. Antes caía em "isso eu não sei te ajudar".
   const soValor = !continua && !documento && !anexo ? valorSozinho(texto) : null
@@ -928,6 +965,13 @@ async function conversar(cliente: { id: string; nome: string; negocio?: string }
 
   let it = await interpretar(texto, ctx, { forcarCarteira: forcar.carteira, forcarPessoal: forcar.pessoal, documento })
   soma(it.uso)
+  // Resposta a "Me diz o que tá errado no último": "era 65" é a correção dele (antes a IA lia como baixa de conta). Lançamento novo, pergunta e
+  // DESFAZER seguem normais.
+  if (pend?.tipo === 'corrigir_ultimo' && fresco && !documento && !anexo && it.intencao !== 'desfazer' && it.intencao !== 'pergunta' && !(it.intencao === 'saudacao' && /^(oi+|ola|opa|e ai|eai|bom dia|boa tarde|boa noite|hey|salve|fala)\b/i.test(texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim())) && texto.length <= 80 &&
+    !/^(gastei|paguei|recebi|comprei|vendi|ganhei|transferi)\b/i.test(texto.trim())) {
+    saida.consumiu = true
+    it = { ...it, intencao: 'corrigir', correcao: it.correcao ?? texto }
+  }
   // "Não foi 200, foi 250" com a pergunta ainda aberta: corrige o que está esperando resposta, em vez de dizer que não achou nada
   // (e deixar o registro se perder).
   if (it.intencao === 'corrigir' && pend?.tipo === 'pergunta' && fresco && pend.texto && !continua) {
@@ -1013,6 +1057,14 @@ async function conversar(cliente: { id: string; nome: string; negocio?: string }
   if (it.intencao === 'desfazer') {
     const ult = await ultimaComEfeito(cliente.id)
     if (!ult) return { status: 'ok', resposta: MSG.nadaParaDesfazer, efeitos: {}, intencao: 'desfazer', texto, tokens }
+    // "desfaz o primeiro" / "o anterior": não é o último. Mostra os mais recentes, do mais velho para o mais novo, e pergunta qual.
+    if (desfazerOutro(texto)) {
+      const ultimos = (await ultimasComEfeito(cliente.id, 5)).reverse()
+      const opcoes = ultimos.map((m) => ({ id: m.id, nome: textoParaMostrar(m.texto) }))
+      const pergunta = `Qual eu desfaço?\n${opcoes.map((o, i) => `${i + 1}. ${o.nome}`).join('\n')}\n\nMe manda o número.`
+      await guardar({ tipo: 'desfazer_qual', opcoes, pergunta })
+      return { status: 'pergunta', resposta: pergunta, efeitos: {}, intencao: 'desfazer', texto, tokens }
+    }
     // Dois DESFAZER seguidos (a pessoa achou que o primeiro não pegou): o segundo reverteria o
     // lançamento ANTERIOR, que ela não pediu para desfazer. Pergunta antes.
     const anterior = await ultimaMensagem(cliente.id)
@@ -1020,13 +1072,13 @@ async function conversar(cliente: { id: string; nome: string; negocio?: string }
       await guardar({ tipo: 'desfazer_mais', anteriorMsg: ult.id })
       return {
         status: 'pergunta',
-        resposta: `Eu já tinha desfeito o último. O anterior é: "${ult.texto.slice(0, 80)}". Quer desfazer esse também?\n\n1. Sim, desfaz\n2. Não, para aí\n\nMe manda o número.`,
+        resposta: `Eu já tinha desfeito o último. O anterior é: "${textoParaMostrar(ult.texto).slice(0, 80)}". Quer desfazer esse também?\n\n1. Sim, desfaz\n2. Não, para aí\n\nMe manda o número.`,
         efeitos: {}, intencao: 'desfazer', texto, tokens,
       }
     }
     await reverter(cliente.id, ult.efeitos)
     await sb.from('mensagens').update({ desfeita: true }).eq('id', ult.id).eq('user_id', cliente.id)
-    return { status: 'ok', resposta: `Pronto, desfiz: "${ult.texto.slice(0, 120)}"${await saldoDepois(cliente.id, null)}`, efeitos: {}, intencao: 'desfazer', texto, tokens }
+    return { status: 'ok', resposta: `Pronto, desfiz: "${textoParaMostrar(ult.texto)}"${await saldoDepois(cliente.id, null)}`, efeitos: {}, intencao: 'desfazer', texto, tokens }
   }
   if (it.intencao === 'corrigir') {
     const ult = await ultimaComEfeito(cliente.id)

@@ -130,7 +130,7 @@ async function temPerguntaAberta(telefone: string): Promise<boolean> {
     const { data } = await sb.from('conversas').select('pendente,atualizado_em').eq('telefone', telefone).maybeSingle()
     const p = data?.pendente as { tipo?: string; opcoes?: unknown[] } | null | undefined
     if (!p?.tipo || Date.now() - new Date(data!.atualizado_em as string).getTime() > 30 * 60_000) return false
-    return (Array.isArray(p.opcoes) && p.opcoes.length > 0) || ['importar', 'importar_fatura', 'pergunta', 'baixa_diferente', 'desfazer_mais', 'duplicata', 'reenvio'].includes(p.tipo)
+    return (Array.isArray(p.opcoes) && p.opcoes.length > 0) || ['importar', 'importar_fatura', 'pergunta', 'baixa_diferente', 'desfazer_mais', 'duplicata', 'reenvio', 'corrigir_ultimo'].includes(p.tipo)
   } catch {
     return false
   }
