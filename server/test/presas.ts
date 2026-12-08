@@ -100,7 +100,23 @@ const presa = (x: Partial<Record<string, unknown>>) => {
 
 let n = 0
 let falhas = 0
+/**
+ * Antes de zerar o estado, espera o caso anterior terminar de verdade: retomada, resposta e novas tentativas rodam em segundo plano e,
+ * sem isso, um envio atrasado caía dentro do caso seguinte (o teste oscilava sozinho, na main limpa também). Quieto = nada mudou por 400 ms.
+ */
+async function aquietar(limite = 6000) {
+  const marca = () => `${tentativas}|${pedidos.length}|${envios.length}|${msgs().map((m) => `${m.id}:${m.status}:${m.erro}`).join(',')}`
+  const fim = Date.now() + limite
+  let antes = marca()
+  let desde = Date.now()
+  while (Date.now() < fim) {
+    await new Promise((ok) => setTimeout(ok, 50))
+    const agora = marca()
+    if (agora !== antes) { antes = agora; desde = Date.now() } else if (Date.now() - desde >= 400) return
+  }
+}
 async function caso(nome: string, fn: () => Promise<void>) {
+  await aquietar()
   semear()
   E.recusarColuna = null
   E.atrasar = null
@@ -222,7 +238,8 @@ await caso('mensagem que nunca começou é retomada e anotada', async () => {
   presa({ id: 'PRESA-1' })
   const log = await varrerPresas(varredura)
   assert.ok(log.some((l) => l.startsWith('retomando PRESA-1')), 'entra na fila')
-  await esperar(() => lancsU1().length > 0)
+  // A resposta sai DEPOIS de gravar: esperar só o lançamento deixava a resposta chegar no caso seguinte (oscilação de 2026-11/12).
+  await esperar(() => lancsU1().length > 0 && envios.length > 0 && linha('PRESA-1')?.status === 'ok')
   assert.equal(lancsU1().length, 1, 'o lançamento que tinha se perdido no deploy é gravado')
   assert.equal(envios[0]?.para, NUM, 'e a resposta sai')
   assert.equal(linha('PRESA-1')?.status, 'ok')
@@ -372,7 +389,7 @@ await caso('IA voltou: a mensagem que ela deixou cair é anotada sem a cliente m
   ia.regras = [[/gasolina/, GASOLINA]]
   const log = await varrerRetomarIA({ ...varredura, buscar: varredura.buscarRetomarIA })
   assert.ok(log.some((l) => l.includes('IA-1')), 'entra na fila: ' + JSON.stringify(log))
-  await esperar(() => lancsU1().length > 0)
+  await esperar(() => lancsU1().length > 0 && linha('IA-1')?.status === 'ok')
   assert.equal(lancsU1().length, 1, 'o lançamento perdido entrou')
   assert.equal(linha('IA-1')?.status, 'ok')
 })
@@ -406,7 +423,8 @@ await caso('se a cliente já relançou no meio, a retomada descarta em silêncio
   ia.erro = null
   ia.regras = [[/gasolina/, GASOLINA]]
   await postar(evento('gastei 50 de gasolina', 'IA-3-DENOVO'))
-  await esperar(() => lancsU1().length > 0)
+  // A resposta desta sai depois do lançamento: sem esperar por ela, chegava após o `envios0` e parecia "pergunta do nada".
+  await esperar(() => lancsU1().length > 0 && envios.length > 0 && linha('IA-3-DENOVO')?.status === 'ok')
   assert.equal(lancsU1().length, 1)
 
   const envios0 = envios.length
