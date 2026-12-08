@@ -3,7 +3,7 @@
  *   npx tsx test/sobras-conversa.ts
  */
 import assert from 'node:assert/strict'
-import { acao, acoes, caso, E, fim, HOJE, ia, lancsU1, msg, SEM_ACAO, somaDias } from './_falsos.ts'
+import { acao, acoes, caso, E, fim, HOJE, ia, lancsU1, msg, SEM_ACAO, somaDias, semPrincipal } from './_falsos.ts'
 
 const { dataImpossivel, desfazerOutro, largarPergunta, reclamacao, textoParaMostrar, verboSozinho } = await import('../src/atalhos.ts')
 const { ehAssuntoDaConta } = await import('../src/ajuda.ts')
@@ -157,6 +157,7 @@ await caso('"ta errado" e depois "oi": é cumprimento, não mexe no lançamento'
 })
 
 await caso('TESTE DO ARTHUR: café esperando a conta + "desfaz o primeiro" não anota nada (antes anotou o café no Nubank)', async () => {
+  semPrincipal()
   for (const f of ['desfaz o primeiro', 'DESFAZER', 'apaga isso', 'esquece', 'cancela esse', 'deixa pra lá', 'não anota']) assert.equal(largarPergunta(f), true, f)
   for (const f of ['1', 'nubank', 'no cartão', 'gastei 12 de café', 'dinheiro']) assert.equal(largarPergunta(f), false, f)
   ia.regras = [
@@ -174,6 +175,7 @@ await caso('TESTE DO ARTHUR: café esperando a conta + "desfaz o primeiro" não 
 })
 
 await caso('já anotado + outro esperando: DESFAZER larga o que espera e avisa; DESFAZER de novo tira o anotado', async () => {
+  semPrincipal()
   ia.regras = [[/^[\s\S]*desfazer/i, DESFAZER], [/café/, acoes(acao({ valor: 10, descricao: 'Café', carteira_id: null, meio: null }))], [/gasolina/, gas(40)]]
   await msg('gastei 40 de gasolina')
   await msg('gastei 10 reais num café')
@@ -186,6 +188,7 @@ await caso('já anotado + outro esperando: DESFAZER larga o que espera e avisa; 
 })
 
 await caso('a IA escreve a pergunta de conta sozinha (sem lista): o código pergunta com a lista numerada', async () => {
+  semPrincipal()
   ia.regras = [[/12 de cafe/, { ...SEM_ACAO, intencao: 'acoes', acoes: [acao({ valor: 12, descricao: 'Café', carteira_id: null, meio: null })], falta: 'De qual conta foi o gasto? 1. Nubank 2. Dinheiro' }]]
   const r = await msg('gastei 12 de cafe')
   assert.match(r, /Café de R\$ 12,00: saiu de qual conta\?\n1\./, r)

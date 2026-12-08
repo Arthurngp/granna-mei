@@ -199,7 +199,7 @@ export async function executar(userId: string, ctx: Contexto, acoes: Acao[], ori
         linhas.push(
           transf
             ? `${confirma.transferencia(brl(a.valor!))}\n${nomeCart(a.carteira_id)} para ${nomeCart(a.carteira_destino_id)} · ${quando(a.data)}`
-            : `${confirma.lancamento(a.movimento === 'entrada' ? 'entrada' : a.pessoal ? 'retirada' : 'saida', brl(a.valor!))}\n${[a.descricao, nomeCat(a.categoria_id), nomeCart(a.carteira_id), quando(a.data)].filter(Boolean).join(' · ')}${a.carteiraDoHabito ? `\n${confirma.contaDoHabito(nomeCart(a.carteira_id))}` : ''}`,
+            : `${confirma.lancamento(a.movimento === 'entrada' ? 'entrada' : a.pessoal ? 'retirada' : 'saida', brl(a.valor!))}\n${[a.descricao, nomeCat(a.categoria_id), nomeCart(a.carteira_id), quando(a.data)].filter(Boolean).join(' · ')}${a.carteiraDoHabito ? `\n${confirma.contaDoHabito(nomeCart(a.carteira_id))}` : a.carteiraPrincipal ? `\n${confirma.contaPrincipal(nomeCart(a.carteira_id))}` : ''}`,
         )
       } else if (a.tipo_acao === 'conta') {
         const cid = id('c')

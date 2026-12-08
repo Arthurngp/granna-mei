@@ -109,8 +109,19 @@ caso('quem tem uma conta só nunca recebe pergunta de forma de pagamento', () =>
   assert.equal(r.perguntar, null)
   assert.equal(r.acoes[0].carteira_id, 'banco')
 })
-caso('gasto sem forma de pagamento com várias contas pergunta, com opções numeradas (sem maquininha nem XP)', () => {
+caso('gasto sem forma de pagamento com várias contas e conta principal: vai na principal e avisa (pedido do Arthur, 2026-12-08)', () => {
   const r = conferir('gastei 100 no almoço', VARIAS, resp(acao({ valor: 100, descricao: 'Almoço' })))
+  assert.equal(r.perguntar, null)
+  assert.equal(r.acoes[0].carteira_id, 'nubank')
+  assert.equal(r.acoes[0].carteiraPrincipal, true)
+})
+caso('entrada sem forma de pagamento também vai na principal', () => {
+  const r = conferir('recebi 100', VARIAS, resp(acao({ valor: 100, movimento: 'entrada', descricao: 'Venda' })))
+  assert.equal(r.acoes[0].carteira_id, 'nubank')
+})
+caso('gasto sem forma de pagamento com várias contas e SEM principal pergunta, com opções numeradas (sem maquininha nem XP)', () => {
+  const SEM = { ...VARIAS, carteiras: VARIAS.carteiras.map((c) => ({ ...c, padrao: false })) }
+  const r = conferir('gastei 100 no almoço', SEM, resp(acao({ valor: 100, descricao: 'Almoço' })))
   assert.ok(r.perguntar?.includes('saiu de qual conta?'))
   assert.deepEqual(r.opcoes!.map((o) => o.id), ['nubank', 'itau', 'santander', 'dinheiro', 'cnu', 'cinter'])
 })

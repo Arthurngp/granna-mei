@@ -10,7 +10,7 @@
  *   npx tsx test/gancho.ts
  */
 import assert from 'node:assert/strict'
-import { acao, acoes, caso, E, fim, HOJE, ia, msg, NUM, processar, SEM_ACAO, somaDias, U1 } from './_falsos.ts'
+import { acao, acoes, caso, E, fim, HOJE, ia, msg, NUM, processar, SEM_ACAO, somaDias, U1, semPrincipal } from './_falsos.ts'
 
 const G = await import('../src/gancho.ts')
 const A = await import('../src/avisos.ts')
@@ -219,6 +219,7 @@ await caso('outra coisa no lugar da resposta: vale como mensagem nova, a conta n
 })
 
 await caso('SIM com mais de uma conta de dinheiro: pergunta de onde saiu e a resposta fecha a baixa na conta certa', async () => {
+  semPrincipal()
   abrirGancho(ENERGIA())
   const r = await msg('já paguei')
   assert.match(r, /saiu de qual conta\?/)
@@ -238,6 +239,7 @@ await caso('SIM com mais de uma conta de dinheiro: pergunta de onde saiu e a res
 })
 
 await caso('segundo passo: responder pelo nome da conta também fecha; outra mensagem vale sozinha e a conta fica aberta', async () => {
+  semPrincipal()
   abrirGancho(ENERGIA())
   await msg('sim')
   const r = await msg('Nubank')
@@ -254,6 +256,7 @@ await caso('segundo passo: responder pelo nome da conta também fecha; outra men
 })
 
 await caso('segundo passo vale meia hora, como toda pergunta com opções: "2" no dia seguinte não dá baixa', async () => {
+  semPrincipal()
   abrirGancho(ENERGIA())
   await msg('sim')
   E.tabelas.conversas.find((c) => c.telefone === NUM)!.atualizado_em = new Date(Date.now() - 31 * 60_000).toISOString()

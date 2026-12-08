@@ -6,7 +6,7 @@
  * "Oi, me manda o que entrou ou saiu".
  */
 import assert from 'node:assert/strict'
-import { acao, acoes, caso, E, fim, ia, lancsU1, msg, msgCompleta, SEM_ACAO, U1, U2 } from './_falsos.ts'
+import { acao, acoes, caso, E, fim, ia, lancsU1, msg, msgCompleta, SEM_ACAO, U1, U2, semPrincipal } from './_falsos.ts'
 // Import DINÂMICO e depois do _falsos: ele aponta a IA para o servidor falso, e o openai.ts lê o endereço ao carregar.
 // (Import estático carregaria em paralelo com o await do _falsos e falaria com a OpenAI de verdade.)
 const { despedidaDe } = await import('../src/despedida.ts')
@@ -90,6 +90,7 @@ await caso('"ok, recebi 50" NÃO é confirmação: segue para a IA e vira lança
 })
 
 await caso('com pergunta em aberto, "ok" não é engolido como confirmação', async () => {
+  semPrincipal()
   ia.regras = [[/gastei 6/, acoes(acao({ valor: 6, meio: null }))]]
   assert.match(await msg('gastei 6 no mercado'), /saiu de qual conta\?/)
   const r = await msgCompleta('ok')

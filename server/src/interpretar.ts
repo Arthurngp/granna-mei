@@ -105,6 +105,8 @@ export interface Acao extends AcaoIA {
   noCartao: boolean
   /** A conta foi escolhida pelo histórico do cliente (e não dita nem perguntada): a confirmação avisa. */
   carteiraDoHabito?: boolean
+  /** Não disse como pagou: foi na conta principal, sem perguntar (pedido do Arthur, 2026-12-08). A confirmação avisa. */
+  carteiraPrincipal?: boolean
   /**
    * O valor dito é diferente do da conta em aberto que a frase nomeia ("paguei 140 de luz", conta de luz de 150). Pode ser a mesma conta
    * paga a menos ou a mais, ou outro gasto: o fluxo pergunta antes de gravar, porque só lançar deixa a conta aberta (em dobro) e só dar baixa
@@ -412,7 +414,7 @@ export function conferir(texto: string, c: Contexto, r: RespostaIA, op: Opcoes =
   const out: Acao[] = []
 
   /** Escolhe a carteira de um gasto ou recebimento, ou devolve a pergunta. */
-  const escolher = (a: AcaoIA, movimento: 'entrada' | 'saida'): { id: string; habito?: boolean } | Conferencia => {
+  const escolher = (a: AcaoIA, movimento: 'entrada' | 'saida'): { id: string; habito?: boolean; principal?: boolean } | Conferencia => {
     const nomeada = cart(a.carteira_id)
     const lista = candidatas(c.carteiras, movimento, a.meio)
     if (nomeada && nomeada.tipo !== 'investimento' && !(movimento === 'saida' && nomeada.tipo === 'maquininha') && !(movimento === 'entrada' && nomeada.tipo === 'cartao')) return { id: nomeada.id }
@@ -422,6 +424,9 @@ export function conferir(texto: string, c: Contexto, r: RespostaIA, op: Opcoes =
     const habito = habitoDeCarteira(a.descricao, movimento, c.habitoCarteira)
     if (habito && lista.length > 1 && lista.some((x) => x.id === habito)) return { id: habito, habito: true }
     if (lista.length === 1) return { id: lista[0].id }
+    // Não disse o meio e a conta principal serve: usa ela em vez de perguntar; a confirmação diz qual foi.
+    const principal = lista.find((x) => x.padrao && x.tipo !== 'cartao')
+    if (!a.meio && principal) return { id: principal.id, principal: true }
     if (lista.length === 0 && a.meio === 'credito' && movimento === 'saida') {
       return { acoes: [], perguntar: `Você ainda não cadastrou cartão de crédito. Cadastre em ${PAINEL()}/ajustes (Carteiras) e me mande de novo, ou me diga se "${a.descricao}" foi pix ou dinheiro.` }
     }
@@ -429,7 +434,7 @@ export function conferir(texto: string, c: Contexto, r: RespostaIA, op: Opcoes =
     if (opcoes.length <= 1) return { id: opcoes[0]?.id ?? padrao }
     return { acoes: [], perguntar: perguntaDeOpcoes(movimento, a.descricao, opcoes, a.valor), opcoes }
   }
-  const ehPergunta = (x: { id: string; habito?: boolean } | Conferencia): x is Conferencia => !('id' in x)
+  const ehPergunta = (x: { id: string; habito?: boolean; principal?: boolean } | Conferencia): x is Conferencia => !('id' in x)
 
   for (const a of r.acoes) {
     if (a.tipo_acao === 'criar_categoria') {
@@ -608,6 +613,7 @@ export function conferir(texto: string, c: Contexto, r: RespostaIA, op: Opcoes =
     let carteira = padrao
     let noCartao = false
     let doHabito = false
+    let principal = false
     if (a.tipo_acao === 'transferencia') {
       const destino = cart(a.carteira_destino_id)
       if (!destino) return { acoes: [], perguntar: 'De qual carteira para qual? Ex.: "do dinheiro para o banco".' }
@@ -628,6 +634,7 @@ export function conferir(texto: string, c: Contexto, r: RespostaIA, op: Opcoes =
       if (ehPergunta(e)) return e
       carteira = e.id
       doHabito = !!e.habito
+      principal = !!e.principal
       noCartao = cart(carteira)?.tipo === 'cartao'
     } else if (a.tipo_acao === 'parcelado' && a.movimento === 'saida') {
       // Parcelado: no cartão vira parcelas nas faturas; no boleto/carnê vira contas a pagar.
@@ -671,6 +678,7 @@ export function conferir(texto: string, c: Contexto, r: RespostaIA, op: Opcoes =
       dia_do_mes: a.dia_do_mes ? Math.min(31, a.dia_do_mes) : null,
       noCartao,
       carteiraDoHabito: doHabito || undefined,
+      carteiraPrincipal: principal || undefined,
       baixaDiferente: baixaDif,
       fatura: noCartao && ccart ? faturaDe(data, ccart.fechamento ?? 1, ccart.vencimento ?? 10) : null,
     })
