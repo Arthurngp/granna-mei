@@ -35,6 +35,9 @@ export function dataImpossivel(texto: string): string | null {
   return ok ? null : m[2] ? `${m[1]}/${m[2]}` : `dia ${m[1]}`
 }
 
+/** Com um registro esperando resposta: "desfaz", "apaga", "esquece", "cancela", "deixa pra lá", "não anota" largam o registro. */
+export const largarPergunta = (texto: string) => /^(desfa[zc]\w*|apag\w*|esquec\w*|cancel\w*|deixa pra la|nao anota|tira (isso|esse|essa))\b/.test(norm(texto))
+
 /** O texto guardado da mensagem, para mostrar: só a primeira linha (a resposta a uma pergunta vem colada embaixo, "(resposta para ...)"). */
 export const textoParaMostrar = (t: string) => t.split('\n')[0].slice(0, 120)
 

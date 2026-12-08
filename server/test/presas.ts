@@ -422,9 +422,11 @@ await caso('se a cliente já relançou no meio, a retomada descarta em silêncio
   // A IA volta e a cliente, sem saber, manda de novo: esse lançamento entra normalmente.
   ia.erro = null
   ia.regras = [[/gasolina/, GASOLINA]]
+  const enviosAntes = envios.length
   await postar(evento('gastei 50 de gasolina', 'IA-3-DENOVO'))
-  // A resposta desta sai depois do lançamento: sem esperar por ela, chegava após o `envios0` e parecia "pergunta do nada".
-  await esperar(() => lancsU1().length > 0 && envios.length > 0 && linha('IA-3-DENOVO')?.status === 'ok')
+  // A resposta desta sai depois do lançamento: sem esperar por ela, chegava após o `envios0` e parecia "pergunta do nada". Conta só envio NOVO:
+  // "envios.length > 0" já valia por envio de antes, e a resposta chegava depois da contagem (instável, 2026-12-08).
+  await esperar(() => lancsU1().length > 0 && envios.length > enviosAntes && linha('IA-3-DENOVO')?.status === 'ok')
   assert.equal(lancsU1().length, 1)
 
   const envios0 = envios.length
