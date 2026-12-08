@@ -25,7 +25,7 @@ import { custoUsd, marcarColunaCustoFaltando, semColunaCusto } from './precos.ts
 import { transcrever, type Uso } from './openai.ts'
 import { responderPergunta } from './perguntas.ts'
 import { carregarBase } from './base.ts'
-import { antesEAgora, devePerguntar, JANELA_MIN, pareceMesmoLancamento, pareceReenvio, perguntaDuplicata, perguntaReenvio, respostaDuplicata, respostaSimNao, type LancAntigo } from './duplicata.ts'
+import { antesEAgora, dataDaCorrecao, descreverAntigo, devePerguntar, nadaMudou, JANELA_MIN, pareceMesmoLancamento, pareceReenvio, perguntaDuplicata, perguntaReenvio, respostaDuplicata, respostaSimNao, type LancAntigo } from './duplicata.ts'
 import { brl as brlComSinal, contasQueFicaramNegativas, ehPerguntaClara, linhasDeSaldoDepois, perdeuAssunto, reconhecer, responderConsulta, saldosDaBase } from './consultas.ts'
 import { foraDoDisponivel } from './cartao.ts'
 import { confirma, ERROU, MSG, reacaoPara } from './voz.ts'
@@ -1038,6 +1038,13 @@ async function conversar(cliente: { id: string; nome: string; negocio?: string }
       return { status: 'pergunta', resposta: it2.perguntar ?? 'Não entendi a correção. Responda DESFAZER e me mande de novo do jeito certo.', efeitos: {}, intencao: 'corrigir', texto, tokens }
     }
     const antes = await lancsDe(cliente.id, ult.efeitos.lancamentos ?? [])
+    // A data dita na correção sai do código: a IA reinterpretando o texto inteiro devolvia a data de hoje. Compra no cartão fica com a IA
+    // (a fatura depende da data e já foi calculada).
+    const dataDita = dataDaCorrecao(it.correcao ?? texto, hoje)
+    if (dataDita && it2.acoes.length === 1 && it2.acoes[0].tipo_acao === 'lancamento' && !it2.acoes[0].fatura) it2.acoes[0] = { ...it2.acoes[0], data: dataDita }
+    if (nadaMudou(antes, it2.acoes)) {
+      return { status: 'pergunta', resposta: `Não mudei nada, continua ${descreverAntigo(antes[0], ctx)}. O que tá errado: o valor, a data, a conta ou a categoria?`, efeitos: {}, intencao: 'corrigir', texto, tokens }
+    }
     await reverter(cliente.id, ult.efeitos)
     await sb.from('mensagens').update({ desfeita: true }).eq('id', ult.id).eq('user_id', cliente.id)
     // O lançamento corrigido fica com o comprovante e a origem do original.
@@ -1155,7 +1162,7 @@ async function importar(userId: string, ctx: Contexto, ts: Transacao[], tipo: Or
 /** Lançamentos do cliente por id (para comparar antes e depois de uma correção). */
 async function lancsDe(userId: string, ids: string[]): Promise<LancAntigo[]> {
   if (!ids.length) return []
-  const { data, error } = await sb.from('lancamentos').select('id,tipo,valor,categoria_id,carteira_id,pessoal,descricao,anexo_path,origem').eq('user_id', userId).in('id', ids)
+  const { data, error } = await sb.from('lancamentos').select('id,tipo,valor,categoria_id,carteira_id,pessoal,descricao,anexo_path,origem,data').eq('user_id', userId).in('id', ids)
   falhou(error, 'lançamentos do último registro')
   return (data ?? []).map((l) => ({ ...l, valor: Number(l.valor), pessoal: !!l.pessoal }))
 }

@@ -6,6 +6,7 @@
  * novo, e ela erra às vezes. Esta trava não depende dela: se o que ia ser gravado é igual ao último lançamento (mesmo
  * tipo e valor, poucos minutos antes) e a frase soa como correção, NADA é gravado antes de a pessoa responder 1 ou 2.
  */
+import { somaDias } from './consultas.ts'
 import type { Acao, Contexto } from './interpretar.ts'
 
 /** Janela em que um lançamento igual ao último ainda pode ser "o mesmo". */
@@ -23,6 +24,8 @@ export interface LancAntigo {
   anexo_path?: string | null
   /** De onde veio (texto, áudio, foto, pdf). */
   origem?: string | null
+  /** AAAA-MM-DD */
+  data?: string
 }
 
 const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim()
@@ -95,10 +98,48 @@ export function perguntaDuplicata(a: LancAntigo, ctx: Contexto): string {
   return `Você acabou de lançar ${descreverAntigo(a, ctx)}. Esse novo é o mesmo?\n\n1. Sim, corrigir o anterior\n2. Não, é outro lançamento\n\nMe manda o número.`
 }
 
-/** Linhas "Antes / Agora" que mostram exatamente o que mudou numa correção. Vazio se não for um para um. */
+const ddmm = (d: string) => d.slice(8, 10) + '/' + d.slice(5, 7)
+
+/** Linhas "Antes / Agora" que mostram exatamente o que mudou numa correção. Vazio se não for um para um. A data só aparece se mudou. */
 export function antesEAgora(antigos: LancAntigo[], novas: Acao[], ctx: Contexto): string {
   if (antigos.length !== 1 || novas.length !== 1) return ''
-  return `Antes: ${descreverAntigo(antigos[0], ctx)}\nAgora: ${descreverNovo(novas[0], ctx)}`
+  const [a, n] = [antigos[0], novas[0]]
+  const data = a.data && n.data && a.data !== n.data
+  return `Antes: ${descreverAntigo(a, ctx)}${data ? ` · ${ddmm(a.data!)}` : ''}\nAgora: ${descreverNovo(n, ctx)}${data ? ` · ${ddmm(n.data)}` : ''}`
+}
+
+/**
+ * A correção não mudou nada? (provocação de 2026-12-07: "na verdade foi ontem" respondia "Pronto, corrigi" com Antes igual a Agora e a
+ * data ainda de hoje). Só compara um para um; com mais de um lançamento, deixa seguir.
+ */
+export function nadaMudou(antigos: LancAntigo[], novas: Acao[]): boolean {
+  if (antigos.length !== 1 || novas.length !== 1) return false
+  const [a, n] = [antigos[0], novas[0]]
+  return a.tipo === n.movimento && Math.abs(a.valor - (n.valor ?? 0)) < 0.005 && (a.descricao ?? '') === (n.descricao ?? '') && a.categoria_id === n.categoria_id &&
+    a.carteira_id === n.carteira_id && a.pessoal === !!n.pessoal && (!a.data || a.data === n.data)
+}
+
+/** A data dita na correção, pelo código: "foi ontem", "anteontem", "foi hoje", "dia 5", "dia 03/12". null se não disse ou se é data impossível. */
+export function dataDaCorrecao(texto: string, hoje: string): string | null {
+  const t = texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+  if (/\banteontem\b/.test(t)) return somaDias(hoje, -2)
+  if (/\bontem\b/.test(t)) return somaDias(hoje, -1)
+  const m = /\bdia (\d{1,2})(?:\/(\d{1,2}))?\b/.exec(t)
+  if (m) {
+    const dia = Number(m[1])
+    let ano = Number(hoje.slice(0, 4))
+    const mes = m[2] ? Number(m[2]) : Number(hoje.slice(5, 7))
+    let d = `${ano}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`
+    if (d > hoje) {
+      // Dia sem mês ainda não chegado é do mês passado; com mês, do ano passado.
+      if (m[2]) d = `${--ano}${d.slice(4)}`
+      else { const p = somaDias(hoje.slice(0, 8) + '01', -1); d = `${p.slice(0, 8)}${String(dia).padStart(2, '0')}` }
+    }
+    const ok = new Date(d + 'T12:00:00Z')
+    return !isNaN(ok.getTime()) && ok.toISOString().slice(0, 10) === d ? d : null
+  }
+  if (/\bhoje\b/.test(t)) return hoje
+  return null
 }
 
 /** 1/sim ou 2/não, para as perguntas de confirmação (mesmas palavras aceitas). */
