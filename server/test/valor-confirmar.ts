@@ -45,6 +45,13 @@ await caso('valor absurdo + NÃO: não grava e avisa', async () => {
   assert.match(r, /não anotei/, r)
   assert.equal(lancsU1().filter((l) => l.valor === 9999999).length, 0)
 })
+await caso('valor absurdo + "não, foi 99": grava o 99, não descarta', async () => {
+  ia.regras = [[/foi 99/, acoes(acao({ valor: 99, descricao: 'Mercado' }))], [/9999999/, acoes(acao({ valor: 9999999, descricao: 'Mercado' }))]]
+  await msg('gastei 9999999 no mercado')
+  const r = await msg('não, foi 99')
+  assert.doesNotMatch(r, /não anotei/, r)
+  assert.deepEqual(lancsU1().filter((l) => l.descricao === 'Mercado').map((l) => l.valor), [99], r)
+})
 await caso('valor alto para o cliente mas dentro de 10x o maior: anota direto', async () => {
   E.tabelas.lancamentos.push({ user_id: U1, id: 'grande', tipo: 'entrada', valor: 3000, data: '2026-11-01', carteira_id: 'nubank', descricao: 'Pacote', categoria_id: 'material', pessoal: false })
   ia.regras = [[/equipamento/, acoes(acao({ valor: 12000, descricao: 'Equipamento' }))]]
