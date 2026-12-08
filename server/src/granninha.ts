@@ -26,7 +26,7 @@ import { transcrever, type Uso } from './openai.ts'
 import { responderPergunta } from './perguntas.ts'
 import { carregarBase } from './base.ts'
 import { antesEAgora, devePerguntar, JANELA_MIN, pareceMesmoLancamento, pareceReenvio, perguntaDuplicata, perguntaReenvio, respostaDuplicata, respostaSimNao, type LancAntigo } from './duplicata.ts'
-import { brl as brlComSinal, contasQueFicaramNegativas, ehPerguntaClara, linhasDeSaldoDepois, reconhecer, responderConsulta, saldosDaBase } from './consultas.ts'
+import { brl as brlComSinal, contasQueFicaramNegativas, ehPerguntaClara, linhasDeSaldoDepois, perdeuAssunto, reconhecer, responderConsulta, saldosDaBase } from './consultas.ts'
 import { foraDoDisponivel } from './cartao.ts'
 import { confirma, ERROU, MSG, reacaoPara } from './voz.ts'
 import { carteiraDoBanco, textoSaldoLido } from './print-banco.ts'
@@ -893,7 +893,7 @@ async function conversar(cliente: { id: string; nome: string; negocio?: string }
 
   // Pergunta de número ("qual meu saldo?", "quanto entrou hoje?"): responde por código, sem IA. O número é o mesmo do painel.
   if (!continua && !documento && !anexo && ehPerguntaClara(texto)) {
-    const consulta = reconhecer(texto)
+    const consulta = reconhecer(texto, hoje)
     if (consulta) {
       const direta = responderConsulta(consulta, await carregarBase(cliente.id), hoje)
       return { status: 'ok', resposta: direta, efeitos: {}, intencao: 'pergunta', texto, tokens }
@@ -1023,7 +1023,9 @@ async function conversar(cliente: { id: string; nome: string; negocio?: string }
   }
   if (it.intencao === 'pergunta') {
     // A IA entendeu que é pergunta; se o pedido é um dos conhecidos, o número sai do código, não da IA.
-    const consulta = reconhecer(texto) ?? (it.pergunta ? reconhecer(it.pergunta) : null)
+    // A pergunta reescrita pela IA só vale se não perdeu o ASSUNTO: "quanto gastei de gazolina no total" virava "quanto gastei no total" e
+    // respondia o total do mês (provocação de 2026-12-07). Perdeu palavra do cliente: segue para a IA, que tem a busca no histórico.
+    const consulta = reconhecer(texto, hoje) ?? (it.pergunta && !perdeuAssunto(texto, it.pergunta) ? reconhecer(it.pergunta, hoje) : null)
     if (consulta) return { status: 'ok', resposta: responderConsulta(consulta, await carregarBase(cliente.id), hoje), efeitos: {}, intencao: 'pergunta', texto, tokens }
     const p = await responderPergunta(cliente.id, hoje, it.pergunta ?? texto, texto, it.termos)
     soma(p.uso)

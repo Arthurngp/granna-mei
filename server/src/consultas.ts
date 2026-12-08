@@ -305,11 +305,59 @@ const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCa
 
 const PALAVRA_DE_PERIODO = new Set(['hoje', 'ontem', 'mes', 'semana', 'ano', 'dia', 'dias', 'essa', 'esse', 'este', 'esta', 'desse', 'dessa', 'deste', 'desta', 'ultimos', 'passado', 'periodo', 'mensal'])
 
+/** `mes` ('AAAA-MM'): o cliente disse o mês pelo nome ("novembro"). Vale no lugar de `periodo`. */
 export type Consulta =
   | { tipo: 'saldo' }
   | { tipo: 'fixas' }
   | { tipo: 'proximos'; dias: number }
-  | { tipo: 'periodo'; periodo: QualPeriodo; direcao: Direcao; porDia: boolean }
+  | { tipo: 'periodo'; periodo: QualPeriodo; direcao: Direcao; porDia: boolean; mes?: string }
+  | { tipo: 'lista'; periodo: QualPeriodo; direcao: Direcao; mes?: string }
+
+const NOMES_MES = ['janeiro', 'fevereiro', 'marco', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro']
+
+/** O mês dito pelo nome, no ano certo: o mais recente que já começou ("novembro" em dezembro = este ano; "dezembro" em março = ano passado). */
+export function mesPeloNome(t: string, hoje: string): string | null {
+  const achados = NOMES_MES.filter((m) => new RegExp(`\\b${m}\\b`).test(t))
+  if (achados.length !== 1) return null // dois meses ("outubro e novembro") é comparação: fica com a IA
+  const n = NOMES_MES.indexOf(achados[0]) + 1
+  const ano = Number(hoje.slice(0, 4)) - (n > Number(hoje.slice(5, 7)) ? 1 : 0)
+  return `${ano}-${String(n).padStart(2, '0')}`
+}
+
+/** Período de um mês inteiro ('AAAA-MM'); o mês corrente vai só até hoje. */
+export function periodoDoMes(mes: string, hoje: string): Periodo {
+  const de = `${mes}-01`
+  const fim = ultimoDoMes(de)
+  const nome = MESES[Number(mes.slice(5, 7)) - 1]
+  const ano = mes.slice(0, 4) === hoje.slice(0, 4) ? '' : ` de ${mes.slice(0, 4)}`
+  return { de, ate: fim > hoje ? hoje : fim, rotulo: `${nome[0].toUpperCase()}${nome.slice(1)}${ano}` }
+}
+
+const LISTA_MAX = 40
+
+/** Lançamentos um a um de um período, com data de verdade e o total que bate com o resumo (mesma regra do painel). */
+export function textoLista(b: Base, p: Periodo, direcao: Direcao): string {
+  const nome = (id?: string) => b.categorias.find((c) => c.id === id)?.nome ?? 'Sem categoria'
+  const ef = efetivos(b.lancs, cartoesDe(b))
+    .filter((l) => l.data >= p.de && l.data <= p.ate && l.tipo !== 'transferencia')
+    .filter((l) => (direcao === 'entrada' ? l.tipo === 'entrada' : direcao === 'saida' ? l.tipo !== 'entrada' : true))
+    .sort((a, c) => (a.data < c.data ? -1 : a.data > c.data ? 1 : 0))
+  const oque = direcao === 'entrada' ? 'entradas' : direcao === 'saida' ? 'gastos' : 'lançamentos'
+  if (!ef.length) return `${p.rotulo}: nenhum${direcao === 'entrada' ? 'a entrada anotada' : direcao === 'saida' ? ' gasto anotado' : ' lançamento anotado'}.`
+  const linhas = [`${p.rotulo}, ${oque} um a um:`]
+  for (const l of ef.slice(0, LISTA_MAX)) {
+    const sinal = direcao === 'ambos' ? (l.tipo === 'entrada' ? 'entrou ' : 'saiu ') : ''
+    const extra = l.pessoal ? ' (retirada do dono)' : ''
+    linhas.push(`${diaMes(l.data)}: ${l.descricao || nome(l.categoriaId)} ${sinal}${brl(l.valor)}${extra}`)
+  }
+  if (ef.length > LISTA_MAX) linhas.push(`E mais ${ef.length - LISTA_MAX}. A lista completa está no painel, em Lançamentos.`)
+  const r = resumoDoPeriodo(b, p.de, p.ate)
+  const tot: string[] = []
+  if (direcao !== 'saida') tot.push(`entrou ${brl(r.entrou)}`)
+  if (direcao !== 'entrada') tot.push(`saiu ${brl(r.saiu)}`)
+  linhas.push(`Total: ${tot.join(', ')}${direcao !== 'entrada' && r.retiradas > 0 ? `, fora ${brl(r.retiradas)} de retirada do dono` : ''}.`)
+  return linhas.join('\n')
+}
 
 /**
  * Reconhece os pedidos de número que o cliente mais faz. Devolve null quando não tem certeza:
@@ -337,15 +385,65 @@ export function temValorPorExtenso(texto: string): boolean {
   return VALOR_EXTENSO.test(t) || REGISTRO_EXTENSO.test(t)
 }
 
-export function reconhecer(texto: string): Consulta | null {
+const hojeEmSP = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' })
+
+/** Palavras que não dizem ASSUNTO: período, direção, pedido de lista, e o jeito de falar. Se a frase tem outra palavra, quem responde é a IA. */
+const SEM_ASSUNTO = new Set([
+  ...PALAVRA_DE_PERIODO, ...NOMES_MES,
+  'lista', 'listar', 'liste', 'lista', 'mostra', 'mostre', 'me', 'manda', 'mande', 'quais', 'qual', 'o', 'que', 'oq', 'q', 'foram', 'foi', 'sao', 'os', 'as', 'a',
+  'todos', 'todas', 'tudo', 'meus', 'minhas', 'meu', 'minha', 'de', 'do', 'da', 'dos', 'das', 'em', 'no', 'na', 'nos', 'nas', 'e', 'eu', 'um', 'uma', 'por',
+  'lancei', 'lancamento', 'lancamentos', 'anotei', 'anotado', 'anotados', 'registrei', 'gastos', 'gasto', 'gastei', 'despesas', 'despesa', 'saidas', 'saida',
+  'entradas', 'entrada', 'recebimentos', 'recebi', 'pagamentos', 'paguei', 'movimento', 'movimentacao', 'extrato', 'detalhado', 'detalhe', 'um a um', 'ai', 'pf', 'pfv', 'pfvr', 'por favor', 'favor',
+])
+const temAssunto = (t: string) => t.replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(Boolean).some((w) => !SEM_ASSUNTO.has(w))
+
+/** Quantas letras é preciso trocar, tirar ou pôr para ir de uma palavra à outra (distância de edição). Para no `max` para não gastar à toa. */
+export function distancia(a: string, b: string, max: number): number {
+  if (Math.abs(a.length - b.length) > max) return max + 1
+  let ant = Array.from({ length: b.length + 1 }, (_, j) => j)
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i]
+    let menor = i
+    for (let j = 1; j <= b.length; j++) {
+      cur[j] = Math.min(ant[j] + 1, cur[j - 1] + 1, ant[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1))
+      menor = Math.min(menor, cur[j])
+    }
+    if (menor > max) return max + 1
+    ant = cur
+  }
+  return ant[b.length]
+}
+const FALA = new Set(['quanto', 'quanta', 'quantos', 'qto', 'qnto', 'qts', 'como', 'estou', 'esta', 'esse', 'essa', 'isso', 'total', 'tenho', 'tem', 'ate', 'agora',
+  'entrou', 'saiu', 'faturei', 'faturamento', 'ganhei', 'receita', 'sobrou', 'resumo', 'saldo', 'mais', 'menos', 'vc', 'voce', 'pra', 'para', 'com', 'ja', 'so', 'ainda'])
+
+/**
+ * A pergunta reescrita pela IA perdeu alguma palavra de ASSUNTO do cliente? ("quanto gastei de gazolina no total" -> "quanto gastei no
+ * total"). Palavra de período, de pedido e de jeito de falar não conta; o resto tem que aparecer na reescrita (pelas 4 primeiras letras,
+ * ou com 1 a 2 letras de diferença, para aceitar a correção de digitação que a IA faz, como gazolina -> gasolina).
+ */
+export function perdeuAssunto(original: string, reescrita: string): boolean {
+  const palavras = (x: string) => norm(x).replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter((w) => w.length > 2)
+  const nova = palavras(reescrita)
+  return palavras(original)
+    .filter((w) => !SEM_ASSUNTO.has(w) && !FALA.has(w))
+    .some((w) => !nova.some((n) => n.slice(0, 4) === w.slice(0, 4) || distancia(n, w, w.length >= 7 ? 2 : 1) <= (w.length >= 7 ? 2 : 1)))
+}
+
+/** `hoje` só pesa no mês dito pelo nome (para saber o ano). */
+export function reconhecer(texto: string, hoje = hojeEmSP()): Consulta | null {
   const t = norm(texto)
+  // "Quando foi a última vez que paguei aluguel?" pergunta uma DATA, não o total do período (achado na provocação de 2026-12-07).
+  if (/^(e\s+)?(quando|em que dia|que dia|qual dia|qual foi o dia|desde quando)\b|\bultima vez\b/.test(t)) return null
   // Com número solto na frase ("paguei 50 de luz") é lançamento, não consulta. Só "7 dias", "15 dias" são pedido de período.
   if (/\d/.test(t.replace(/\d{1,2}\s+dias/g, ''))) return null
   if (temValorPorExtenso(t)) return null
   // Pergunta de ranking, comparação ou "qual o maior" não é o total do período: quem sabe responder é a IA, com os números prontos.
   if (/\b(maior|maiores|menor|menores|mais|menos|principal|principais|pesou|pesa|pesaram|compar\w*|media|top|ranking|melhor|pior)\b/.test(t)) return null
-  // Mês pelo nome ("faturamento de novembro"): os períodos daqui não cobrem, e cair em "mes" respondia o mês ATUAL. A IA tem os 13 meses.
-  if (/\b(janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)\b/.test(t)) return null
+  // Mês pelo nome ("faturamento de novembro"): o número sai daqui, do mês certo. Antes ia para a IA, que somava por conta própria e errava
+  // (R$ 1.280 no lugar de 1.570, provocação de 2026-12-07). Dois meses na frase é comparação: fica com a IA.
+  const temNomeDeMes = /\b(janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)\b/.test(t)
+  const mes = temNomeDeMes ? mesPeloNome(t, hoje) : null
+  if (temNomeDeMes && !mes) return null
   if (/\b(fixo|fixos|fixa|fixas)\b/.test(t) && /(gasto|despesa|conta|custo|quanto|quais|lista|mostr)/.test(t)) return { tipo: 'fixas' }
   const periodo: QualPeriodo | null = /\bontem\b/.test(t)
     ? 'ontem'
@@ -369,20 +467,30 @@ export function reconhecer(texto: string): Consulta | null {
     return { tipo: 'proximos', dias: n ? Math.min(60, Math.max(1, Number(n[1]))) : 7 }
   }
   // Pedido de LISTA ("quais contas paguei", "o que lancei", "quem me pagou") não é o total do período: devolver o total era resposta errada.
-  if (/^(o que|lista)\b|\b(quais|quem|lancei|lancamentos?|listar?)\b/.test(t)) return null
+  // Lista de um MÊS sem assunto ("lista os gastos de novembro") sai daqui, um a um com a data real: a IA só via os 15 últimos e inventava o
+  // resto (provocação de 2026-12-07). Hoje, ontem e semana continuam com a IA, que tem essas listas inteiras.
+  if (/^(o que|lista|liste|me mostra|mostra)\b|\b(quais|quem|lancei|lancamentos?|listar?|um a um)\b/.test(t)) {
+    if (/\bquem\b/.test(t) || temAssunto(t)) return null
+    const periodoLista: QualPeriodo | null = mes ? 'mes' : /(mes passado|mes anterior|ultimo mes)/.test(t) ? 'mes_passado' : /\bmes\b/.test(t) ? 'mes' : null
+    if (!periodoLista) return null
+    const ent = /(entrada|entradas|recebi|recebimentos?|faturei|faturamento|ganhei|receita)/.test(t)
+    const sai = /(saida|saidas|gastei|gasto|gastos|despesas?|paguei|pagamentos?)/.test(t)
+    return { tipo: 'lista', periodo: periodoLista, direcao: ent && !sai ? 'entrada' : sai && !ent ? 'saida' : 'ambos', ...(mes ? { mes } : {}) }
+  }
   const palavraSaldo = /\bsaldo\b|quanto (eu )?(tenho|tem)\b|quanto (ha|tem) (na|no|em)\b|dinheiro (disponivel|em caixa|na conta|que tenho)|quanto (eu )?(ainda )?(tenho|posso gastar)/.test(t)
   const entrou = /(entrou|entrada|entradas|recebi|recebimento|recebimentos|faturei|faturamento|ganhei|receita)/.test(t)
   const saiu = /(saiu|saida|saidas|gastei|gasto|gastos|despesa|despesas|paguei|pagamentos?)/.test(t)
   const resumo = /(sobrou|resumo|movimento|movimentacao|balanco|como (estou|to|estao)|como (anda|vai))/.test(t)
   // "saldo" sozinho é o que tem na conta agora. "Saldo do mês" ou "da semana" é o resultado do período.
-  if (palavraSaldo && !periodo && !entrou && !saiu) return { tipo: 'saldo' }
+  if (palavraSaldo && !periodo && !mes && !entrou && !saiu) return { tipo: 'saldo' }
   if (/^\s*(quanto (eu )?(tenho|tem))\??\s*$/.test(t)) return { tipo: 'saldo' }
-  if (entrou || saiu || resumo || (palavraSaldo && periodo)) {
+  if (entrou || saiu || resumo || (palavraSaldo && (periodo || mes))) {
     // "Quanto gastei COM MATERIAL" tem assunto: não é o total do período. Quem sabe responder por categoria é a IA, com o resumo.
     const assunto = /\b(gastei|gasto|gastos|saiu|saida|saidas|paguei|despesas?|entrou|entrada|entradas|recebi|recebimentos?|faturei|ganhei)\s+(com|de|em|no|na|nos|nas|para|pra|do|da|dos|das)\s+([a-z0-9]+)/.exec(t)
-    if (assunto && !PALAVRA_DE_PERIODO.has(assunto[3])) return null
+    if (assunto && !PALAVRA_DE_PERIODO.has(assunto[3]) && !NOMES_MES.includes(assunto[3])) return null
     const direcao: Direcao = entrou && !saiu && !resumo ? 'entrada' : saiu && !entrou && !resumo ? 'saida' : 'ambos'
     // Sem período dito: mês corrente; "por dia" sem período mostra os últimos 7 dias, para a lista caber numa tela.
+    if (mes) return { tipo: 'periodo', periodo: 'mes', direcao, porDia, mes }
     return { tipo: 'periodo', periodo: periodo ?? (porDia ? '7dias' : 'mes'), direcao, porDia }
   }
   return null
@@ -392,12 +500,14 @@ export function responderConsulta(c: Consulta, b: Base, hoje: string): string {
   if (c.tipo === 'saldo') return textoSaldo(b)
   if (c.tipo === 'fixas') return textoFixas(b, hoje)
   if (c.tipo === 'proximos') return textoProximos(b, hoje, c.dias)
-  return textoPeriodo(b, periodoDe(hoje, c.periodo), c.direcao, c.porDia)
+  const p = c.mes ? periodoDoMes(c.mes, hoje) : periodoDe(hoje, c.periodo)
+  if (c.tipo === 'lista') return textoLista(b, p, c.direcao)
+  return textoPeriodo(b, p, c.direcao, c.porDia)
 }
 
 /** Atalho: devolve o texto pronto se o pedido é uma consulta conhecida, senão null. */
 export function responderDireto(texto: string, b: Base, hoje: string): string | null {
-  const c = reconhecer(texto)
+  const c = reconhecer(texto, hoje)
   return c ? responderConsulta(c, b, hoje) : null
 }
 
