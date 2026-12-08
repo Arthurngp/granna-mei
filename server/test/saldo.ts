@@ -369,21 +369,31 @@ const NAO_CONSULTA = [
   'desfazer',
   'aluguel 900 todo dia 10',
   'gastei 12,50 hoje',
-  // Mês pelo nome caía em "mes" e respondia o mês ATUAL (achado em 2026-12-06).
-  'qual foi meu faturamento de novembro?',
-  'resumo de novembro',
-  'quanto gastei no mês de outubro?',
-  'Quanto entrou no mês de novembro?',
-  'saldo de novembro',
-  'como estou em outubro?',
+  // Mês pelo nome caía em "mes" e respondia o mês ATUAL (achado em 2026-12-06). Desde 2026-12-07 ele sai do código, do mês certo
+  // (ver MES_PELO_NOME abaixo e test/mes-pelo-codigo.ts); aqui fica só o que continua com a IA.
+  'compara outubro com novembro',
+  'quanto gastei de gasolina em novembro?',
   // Pedido de lista recebia o total do período.
   'quais contas eu paguei esse mês?',
   'o que eu lancei hoje?',
   'me mostra meus lançamentos de hoje',
   'quem me pagou essa semana?',
 ]
+const MES_PELO_NOME: [string, unknown][] = [
+  ['qual foi meu faturamento de novembro?', { tipo: 'periodo', periodo: 'mes', direcao: 'entrada', porDia: false, mes: '2026-11' }],
+  ['resumo de novembro', { tipo: 'periodo', periodo: 'mes', direcao: 'ambos', porDia: false, mes: '2026-11' }],
+  ['quanto gastei no mês de outubro?', { tipo: 'periodo', periodo: 'mes', direcao: 'saida', porDia: false, mes: '2026-10' }],
+  ['Quanto entrou no mês de novembro?', { tipo: 'periodo', periodo: 'mes', direcao: 'entrada', porDia: false, mes: '2026-11' }],
+  ['saldo de novembro', { tipo: 'periodo', periodo: 'mes', direcao: 'ambos', porDia: false, mes: '2026-11' }],
+  ['como estou em outubro?', { tipo: 'periodo', periodo: 'mes', direcao: 'ambos', porDia: false, mes: '2026-10' }],
+  ['lista os gastos de outubro', { tipo: 'lista', periodo: 'mes', direcao: 'saida', mes: '2026-10' }],
+]
+for (const [frase, esperado] of MES_PELO_NOME) {
+  caso(`mês pelo nome sai do código: "${frase}"`, () => assert.deepEqual(reconhecer(frase, HOJE), esperado))
+}
+
 for (const frase of NAO_CONSULTA) {
-  caso(`NÃO trata como consulta: "${frase}"`, () => assert.equal(reconhecer(frase), null))
+  caso(`NÃO trata como consulta: "${frase}"`, () => assert.equal(reconhecer(frase, HOJE), null))
 }
 
 caso('pergunta clara pula a IA; lançamento nunca', () => {

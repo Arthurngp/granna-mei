@@ -7,7 +7,8 @@
 import { carregarBase } from './base.ts'
 import { efetivos, faturas, type MovCartao } from './cartao.ts'
 import { palavrasChave } from './interpretar.ts'
-import { disponivelDaBase, periodoDe, resumoDoPeriodo, saldosDaBase, somaDias, type Base } from './consultas.ts'
+import { disponivelDaBase, distancia, periodoDe, resumoDoPeriodo, saldosDaBase, somaDias, type Base } from './consultas.ts'
+export { distancia }
 import { jsonEstruturado, type Uso } from './openai.ts'
 import { centavosDe } from './saldo.ts'
 import { comoDado, limparSaida, REGRA_DADO } from './seguranca.ts'
@@ -122,22 +123,6 @@ const SEM_ASSUNTO = new Set([
 const quandoAnotou = (iso: string) =>
   new Date(iso).toLocaleString('sv-SE', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
 
-/** Quantas letras é preciso trocar, tirar ou pôr para ir de uma palavra à outra (distância de edição). Para no `max` para não gastar à toa. */
-export function distancia(a: string, b: string, max: number): number {
-  if (Math.abs(a.length - b.length) > max) return max + 1
-  let ant = Array.from({ length: b.length + 1 }, (_, j) => j)
-  for (let i = 1; i <= a.length; i++) {
-    const cur = [i]
-    let menor = i
-    for (let j = 1; j <= b.length; j++) {
-      cur[j] = Math.min(ant[j] + 1, cur[j - 1] + 1, ant[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1))
-      menor = Math.min(menor, cur[j])
-    }
-    if (menor > max) return max + 1
-    ant = cur
-  }
-  return ant[b.length]
-}
 // Erro de digitação aceito: 1 letra em palavra de 4 a 6, 2 letras de 7 para cima. Palavra de 3 letras (luz, gás) só exata: "luz" e "lua" são outra coisa.
 const folga = (p: string) => (p.length >= 7 ? 2 : p.length >= 4 ? 1 : 0)
 
@@ -244,7 +229,7 @@ const SISTEMA = `${VOZ}
 SITUAÇÃO
 A pessoa perguntou sobre os próprios números, no WhatsApp.
 Responda à pergunta usando SÓ os números do resumo abaixo. Nunca invente número e nunca some, subtraia nem estime: use o valor pronto que está no resumo.
-Regras: no máximo 4 linhas curtas, valores no formato R$ 1.234,56. Resultado negativo (mês no vermelho): nunca escreva "sobrou R$ -550,00"; diga que ficou R$ 550,00 abaixo (ou que faltou), dê o número limpo, acolha em meia frase, com palavras suas e diferentes a cada vez, sem frase pronta e ofereça o próximo passo que existe: mostrar os maiores gastos do mês. Conta atrasada: o mesmo, oferecendo mostrar o que está vencendo. Resultado bom: comemore em poucas palavras antes do número, do seu jeito e sem repetir sempre a mesma frase.
+Regras: no máximo 4 linhas curtas, valores no formato R$ 1.234,56, datas como 06/12 (nunca 2026-12-06). Nunca fale do resumo, dos dados ou de "valor pronto": responda como quem sabe. Resultado negativo (mês no vermelho): nunca escreva "sobrou R$ -550,00"; diga que ficou R$ 550,00 abaixo (ou que faltou), dê o número limpo, acolha em meia frase, com palavras suas e diferentes a cada vez, sem frase pronta e ofereça o próximo passo que existe: mostrar os maiores gastos do mês. Conta atrasada: o mesmo, oferecendo mostrar o que está vencendo. Resultado bom: comemore em poucas palavras antes do número, do seu jeito e sem repetir sempre a mesma frase.
 Em pergunta de UM número (quanto gastei de X, quanto entrou, quanto tirei, quanto falta pro limite), responda com UMA frase completa que cite o assunto, o período e o número, e pare: sem comentário extra, sem piada e sem oferecer nada. A oferta de próximo passo é só para resultado negativo ou conta atrasada.
 Para perguntas sobre UMA coisa ("quanto gastei de gasolina", "quanto entrou de corte"), procure a palavra em "por_palavra" (já somada, por mês): se ela não aparece naquele mês, o valor é R$ 0,00 e você diz isso, nunca "não tenho". Para "quem mais me pagou" ou "qual foi meu maior gasto", use "por_descricao" e "maiores_gastos_do_mes".
 Nunca diga a palavra "resumo" (a pessoa não sabe o que é): fale "nos seus lançamentos" ou só dê o número. Nunca prometa olhar o painel junto com ela: se mandar para o painel, diga só onde fica (Relatórios ou Lançamentos). Nunca diga "anotei" nem "tá anotado": você está respondendo, não registrando.
