@@ -33,6 +33,7 @@ import { carteiraDoBanco, textoSaldoLido } from './print-banco.ts'
 import { configAtiva, corrigirSaldoImportado, depoisDaMensagem, iniciar as iniciarConfig, responder as responderConfig, responderPrintSaldo, veioPeloWhats } from './config-whats-fluxo.ts'
 import type { EstadoConfig } from './config-whats.ts'
 import { comNova, depois as depoisDaFila, valorSoltoDuvidoso, type ItemFila } from './fila.ts'
+import { acaoComValorAlto, doisValoresComOu } from './valor-confirmar.ts'
 import { baixaPronta, escolherGancho, fraseDeBaixa, janelaDoGancho, pendenteValido, respostaGancho, TEXTO_JA_BAIXADA, textoConfirmacao, textoNaoPagou, VALE_MS, type ContaGancho, type PendenteBaixa } from './gancho.ts'
 
 const PAINEL = () => (process.env.PAINEL_URL ?? 'https://granninha.com.br/painel').replace(/\/+$/, '')
@@ -556,7 +557,7 @@ async function conversar(cliente: { id: string; nome: string; negocio?: string }
 
   // Pergunta em aberto (ex.: "qual foi o valor?") ou importação de extrato esperando um sim.
   const { data: conv } = await sb.from('conversas').select('pendente,atualizado_em').eq('telefone', telefone).maybeSingle()
-  const pend = conv?.pendente as { tipo?: string; texto?: string; pergunta?: string; transacoes?: Transacao[]; opcoes?: Opcao[]; anexo?: string; forcar?: { carteira?: string; pessoal?: boolean }; documento?: { valor: number; movimento: 'entrada' | 'saida' }; origem?: Origem; acoes?: Acao[]; anteriorMsg?: string } | null
+  const pend = conv?.pendente as { tipo?: string; texto?: string; pergunta?: string; transacoes?: Transacao[]; opcoes?: Opcao[]; anexo?: string; forcar?: { carteira?: string; pessoal?: boolean }; documento?: { valor: number; movimento: 'entrada' | 'saida' }; origem?: Origem; acoes?: Acao[]; anteriorMsg?: string; confirmaValor?: boolean } | null
   const fresco = conv && Date.now() - new Date(conv.atualizado_em).getTime() < 30 * 60_000
   // A pergunta em aberto NÃO é apagada aqui. Antes era, e se a transcrição ou a IA falhassem no meio
   // a pergunta sumia: o "2" seguinte chegava sem contexto. Quem apaga é o processar(), só quando
@@ -865,6 +866,11 @@ async function conversar(cliente: { id: string; nome: string; negocio?: string }
   const opcaoDeNumero = !!pend?.opcoes?.length && /^\s*\d{1,2}\s*$/.test(texto)
   const outroValor = !!pend?.documento && !documento && !escolha && !opcaoDeNumero && temNumeroDeValor(texto) && !valorConfere(texto, pend.documento.valor, null)
   // Foto ou PDF novo nunca é a resposta da pergunta em aberto: é outro registro (rajada de comprovantes). A pergunta vai para a fila.
+  // "Não" para "R$ 9.999.999,00 de Mercado? Confirma?": nada foi gravado, é só deixar quieto.
+  if (pend?.tipo === 'pergunta' && pend.confirmaValor && fresco && naoParaAnotar(texto)) {
+    saida.consumiu = true
+    return { status: 'ok', resposta: 'Beleza, não anotei. Se quiser, me manda de novo com o valor certo.', efeitos: {}, intencao: 'acoes', texto, tokens }
+  }
   const continua = !pediuAjuda && !outroValor && !anexo && pend?.tipo === 'pergunta' && fresco && !!pend.texto && (!pend.opcoes?.length || !!escolha || /^\s*\d{1,2}\s*$/.test(texto))
   if (continua) saida.consumiu = true
   const forcar: { carteira?: string; pessoal?: boolean } = continua ? { ...(pend!.forcar ?? {}) } : {}
@@ -939,6 +945,25 @@ async function conversar(cliente: { id: string; nome: string; negocio?: string }
     if (it.perguntar) {
       await guardar({ tipo: 'pergunta', texto, pergunta: it.perguntar, opcoes: it.opcoes, forcar, documento, origem: origemFinal, anexo })
       return { status: 'pergunta', resposta: it.perguntar, efeitos: {}, intencao: 'acoes', texto, tokens }
+    }
+    // "uns 30 ou 40": a pessoa não sabe o valor. Anotar os dois (era o que acontecia) dobra o gasto; pergunta qual foi. Na resposta
+    // (`continua`), a frase volta junto com o valor escolhido e não pergunta de novo.
+    const dois = !continua && it.acoes.some((a) => typeof a.valor === 'number') ? doisValoresComOu(texto) : null
+    if (dois) {
+      const pergunta = `Foi ${brl(dois[0])} ou ${brl(dois[1])}? Me manda o valor certo que eu anoto.`
+      await guardar({ tipo: 'pergunta', texto, pergunta, forcar, documento, origem: origemFinal, anexo })
+      return { status: 'pergunta', resposta: pergunta, efeitos: {}, intencao: 'acoes', texto, tokens }
+    }
+    // Valor muito acima do que o cliente costuma anotar (10 vezes o maior, nunca menos de R$ 5.000): confirma antes de gravar.
+    // "gastei 9999999 no mercado" entrava direto (provocação de 2026-12-07). O "sim" volta pela pergunta com `confirmaValor` e não pergunta de novo.
+    if (!(continua && pend?.confirmaValor)) {
+      const maior = await sb.from('lancamentos').select('valor').eq('user_id', cliente.id).order('valor', { ascending: false }).limit(1)
+      const alto = maior.error ? null : acaoComValorAlto(it.acoes, Number(maior.data?.[0]?.valor ?? 0))
+      if (alto) {
+        const pergunta = `${brl(alto.valor!)}${alto.descricao ? ` de ${alto.descricao}` : ''}? É bem mais do que você costuma anotar. Se tá certo, responde SIM. Se não, me manda o valor certo.`
+        await guardar({ tipo: 'pergunta', texto, pergunta, forcar, documento, origem: origemFinal, anexo, confirmaValor: true })
+        return { status: 'pergunta', resposta: pergunta, efeitos: {}, intencao: 'acoes', texto, tokens }
+      }
     }
     // O valor dito não bate com a conta em aberto que a frase nomeia: pergunta antes de gravar (nada é gravado ainda).
     const diferente = it.acoes.find((a) => a.baixaDiferente)
