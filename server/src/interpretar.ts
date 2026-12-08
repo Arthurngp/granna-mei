@@ -341,7 +341,10 @@ const PAINEL = () => (process.env.PAINEL_URL ?? 'https://granninha.com.br/painel
 /** Confere cada ação. Devolve a pergunta a fazer, se algo não fecha. */
 export function conferir(texto: string, c: Contexto, r: RespostaIA, op: Opcoes = {}): Conferencia {
   // A pergunta de volta é texto livre da IA: nunca sai com link, telefone ou e-mail.
-  const falta = r.falta ? limparSaida(r.falta, 300).texto || 'Me conta de novo, com o valor?' : null
+  // Pergunta de CONTA é do código (lista numerada, que ele sabe ler). A IA às vezes copiava a pergunta aberta da conversa ("De qual conta foi o gasto?
+  // 1. Nubank 2. ...") e, sem opções guardadas, qualquer mensagem seguinte virava a resposta (teste do Arthur, 2026-12-08).
+  const perguntaDeConta = !!r.falta && /\bqual (conta|cart[aã]o|carteira)|\b(saiu|caiu|entrou|pagou) (de|em|no|na) qual\b/i.test(r.falta) && r.acoes.some((a) => typeof a.valor === 'number' && a.valor > 0)
+  const falta = r.falta && !perguntaDeConta ? limparSaida(r.falta, 300).texto || 'Me conta de novo, com o valor?' : null
   if (r.intencao !== 'acoes') return { acoes: [], perguntar: falta }
   if (falta) return { acoes: [], perguntar: falta }
   // Texto do cliente limpo antes de qualquer uso (descrição vai para o banco, para a resposta e para os próximos prompts).

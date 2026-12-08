@@ -3,9 +3,9 @@
  *   npx tsx test/sobras-conversa.ts
  */
 import assert from 'node:assert/strict'
-import { acao, acoes, caso, fim, HOJE, ia, lancsU1, msg, SEM_ACAO, somaDias } from './_falsos.ts'
+import { acao, acoes, caso, E, fim, HOJE, ia, lancsU1, msg, SEM_ACAO, somaDias } from './_falsos.ts'
 
-const { dataImpossivel, desfazerOutro, reclamacao, textoParaMostrar, verboSozinho } = await import('../src/atalhos.ts')
+const { dataImpossivel, desfazerOutro, largarPergunta, reclamacao, textoParaMostrar, verboSozinho } = await import('../src/atalhos.ts')
 const { ehAssuntoDaConta } = await import('../src/ajuda.ts')
 const { agrupar } = await import('../src/rajada.ts')
 const DESFAZER = { ...SEM_ACAO, intencao: 'desfazer' }
@@ -154,5 +154,41 @@ await caso('"ta errado" e depois "oi": é cumprimento, não mexe no lançamento'
   const r = await msg('oi')
   assert.doesNotMatch(r, /corrigi/i, r)
   assert.deepEqual(lancsU1().filter((l) => l.descricao === 'Gasolina').map((l) => l.valor), [60])
+})
+
+await caso('TESTE DO ARTHUR: café esperando a conta + "desfaz o primeiro" não anota nada (antes anotou o café no Nubank)', async () => {
+  for (const f of ['desfaz o primeiro', 'DESFAZER', 'apaga isso', 'esquece', 'cancela esse', 'deixa pra lá', 'não anota']) assert.equal(largarPergunta(f), true, f)
+  for (const f of ['1', 'nubank', 'no cartão', 'gastei 12 de café', 'dinheiro']) assert.equal(largarPergunta(f), false, f)
+  ia.regras = [
+    [/desfaz o primeiro/, acoes(acao({ valor: 12, descricao: 'Café', carteira_id: 'nubank' }))], // como a IA leu quando virou resposta
+    [/12 de cafe/, { ...SEM_ACAO, intencao: 'acoes', falta: 'De qual conta foi o gasto? 1. Nubank 2. Dinheiro' }],
+    [/café/, acoes(acao({ valor: 10, descricao: 'Café', carteira_id: null, meio: null }))],
+  ]
+  const p1 = await msg('gastei 10 reais num café')
+  assert.match(p1, /qual conta/, p1)
+  await msg('gastei 12 de cafe')
+  const r = await msg('desfaz o primeiro')
+  assert.match(r, /não anotei "gastei 12 de cafe"/, r)
+  assert.match(r, /E ficou esse aqui esperando/, 'o café de 10 continua perguntado: ' + r)
+  assert.equal(lancsU1().filter((l) => l.descricao === 'Café').length, 0, 'nada anotado')
+})
+
+await caso('já anotado + outro esperando: DESFAZER larga o que espera e avisa; DESFAZER de novo tira o anotado', async () => {
+  ia.regras = [[/^[\s\S]*desfazer/i, DESFAZER], [/café/, acoes(acao({ valor: 10, descricao: 'Café', carteira_id: null, meio: null }))], [/gasolina/, gas(40)]]
+  await msg('gastei 40 de gasolina')
+  await msg('gastei 10 reais num café')
+  const r1 = await msg('desfazer')
+  assert.match(r1, /não anotei "gastei 10 reais num café".*DESFAZER de novo/s, r1)
+  assert.equal(lancsU1().filter((l) => l.descricao === 'Gasolina').length, 1, 'a gasolina continua')
+  const r2 = await msg('desfazer')
+  assert.match(r2, /desfiz: "gastei 40 de gasolina"/, r2)
+  assert.equal(lancsU1().length, lancsU1().filter((l) => l.descricao !== 'Gasolina').length)
+})
+
+await caso('a IA escreve a pergunta de conta sozinha (sem lista): o código pergunta com a lista numerada', async () => {
+  ia.regras = [[/12 de cafe/, { ...SEM_ACAO, intencao: 'acoes', acoes: [acao({ valor: 12, descricao: 'Café', carteira_id: null, meio: null })], falta: 'De qual conta foi o gasto? 1. Nubank 2. Dinheiro' }]]
+  const r = await msg('gastei 12 de cafe')
+  assert.match(r, /Café de R\$ 12,00: saiu de qual conta\?\n1\./, r)
+  assert.ok(((E.tabelas.conversas ?? [])[0]?.pendente as { opcoes?: unknown[] })?.opcoes?.length, 'guardou as opções')
 })
 fim()

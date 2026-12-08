@@ -8,7 +8,7 @@ import { contextoIA } from './ia-config.ts'
 import { temNumeroDeValor, valorConfere } from './numeros.ts'
 import { acessoDe, cadastrosPendentesDoNumero, chaveDoNumero, clientePorNumero, contextoDe, falhou, formatarNumero, historicoRecente, sb, silenciarLembretes, usoDoMes } from './banco.ts'
 import { ehAssuntoDaConta, ehPedidoDeAjuda, responderAjuda } from './ajuda.ts'
-import { dataImpossivel, desfazerOutro, ehApagarTudo, reclamacao, respostaBaixa, textoParaMostrar, valorSozinho, verboSozinho } from './atalhos.ts'
+import { dataImpossivel, desfazerOutro, ehApagarTudo, largarPergunta, reclamacao, respostaBaixa, textoParaMostrar, valorSozinho, verboSozinho } from './atalhos.ts'
 import { despedidaDe, ehCumprimento, RESPOSTA_DESPEDIDA } from './despedida.ts'
 import { AVISO_PERTO_DO_LIMITE, limiteDeMidias, limiteDoCliente, TEXTO_LIMITE_LANCAMENTOS, TEXTO_LIMITE_MIDIAS } from './limite.ts'
 import { ehSair, TEXTO_SAIR } from './retencao.ts'
@@ -879,6 +879,15 @@ async function conversar(cliente: { id: string; nome: string; negocio?: string }
   const opcaoDeNumero = !!pend?.opcoes?.length && /^\s*\d{1,2}\s*$/.test(texto)
   const outroValor = !!pend?.documento && !documento && !escolha && !opcaoDeNumero && temNumeroDeValor(texto) && !valorConfere(texto, pend.documento.valor, null)
   // Foto ou PDF novo nunca é a resposta da pergunta em aberto: é outro registro (rajada de comprovantes). A pergunta vai para a fila.
+  // "desfaz", "apaga", "esquece" com um registro esperando resposta: larga ESSE registro, sem anotar. Antes, numa pergunta sem opções, a frase virava
+  // a resposta: "desfaz o primeiro" escolheu "1. Nubank" e ANOTOU o café (teste do Arthur, 2026-12-08). A próxima da fila segue perguntada.
+  if (pend?.tipo === 'pergunta' && fresco && !!pend.texto && !documento && !anexo && largarPergunta(texto)) {
+    saida.consumiu = true
+    const ult = await ultimaComEfeito(cliente.id)
+    const outro = ult ? ` Se era para desfazer o que já anotei antes ("${textoParaMostrar(ult.texto)}"), manda DESFAZER de novo.` : ''
+    // intencao 'largar' (e não 'desfazer'): o DESFAZER seguinte desfaz direto, sem a trava dos "dois DESFAZER seguidos".
+    return { status: 'ok', resposta: `Beleza, não anotei "${textoParaMostrar(pend.texto)}".${outro}`, efeitos: {}, intencao: 'largar', texto, tokens }
+  }
   // "Não" para "R$ 9.999.999,00 de Mercado? Confirma?": nada foi gravado, é só deixar quieto.
   if (pend?.tipo === 'pergunta' && pend.confirmaValor && fresco && naoParaAnotar(texto)) {
     saida.consumiu = true
