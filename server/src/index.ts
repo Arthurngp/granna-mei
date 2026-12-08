@@ -18,7 +18,7 @@ import { hojeSP, marcarColunaEventoFaltando, NA_FILA, processar, registrarChegad
 import { clientePorNumero } from './banco.ts'
 import { PISO_MS, varrerPresas, varrerRetomarIA, type Presa } from './presas.ts'
 import { estadoIA, MARCA_RETOMAR } from './ia-estado.ts'
-import { decidirAviso, textoVoltou, type ConfigAlerta } from './alerta.ts'
+import { decidirAviso, registrarBanco, textoVoltou, type ConfigAlerta, type EstadoBanco } from './alerta.ts'
 import { estado as estadoAvisos, estadoTeste, lerConfig as lerConfigAvisos, lerConfigTeste, rodarAvisos, rodarAvisosTeste } from './avisos.ts'
 import { depsAvisosDoBanco } from './avisos-banco.ts'
 import { rodarRetencao, estado as estadoRetencao } from './retencao.ts'
@@ -40,6 +40,10 @@ const emVoo = new Set<string>()
 
 // Uma fila por número: duas mensagens seguidas do mesmo cliente são tratadas na ordem em que chegaram.
 const filas = new Map<string, Promise<void>>()
+/** Falhas seguidas do banco no batimento (alerta.ts); aparece no /saude e vira aviso no WhatsApp. */
+let banco: EstadoBanco = { falhas: 0, desde: null, ultimoErro: null }
+/** Última configuração do alerta lida do banco: com o banco fora, é dela que o aviso sai. */
+let configDoAlerta: ConfigAlerta | null = null
 /** Religadas automáticas da sessão do WhatsApp (vigia-whatsapp.ts); aparece no /saude. */
 const vigia = novoVigia()
 function enfileirar(chave: string, tarefa: () => Promise<void>) {
@@ -283,25 +287,33 @@ function corpo(req: IncomingMessage, limite = 2_000_000): Promise<string> {
  */
 async function avisarDono(whatsappEstado: string | null) {
   const cfg = await sb.from('granninha_saude').select('alerta_whats,alerta_ligado,alerta_tipo,alerta_em').eq('id', 1).maybeSingle()
-  if (cfg.error || !cfg.data) return
-  const c = cfg.data as ConfigAlerta
+  // Com o banco fora, a configuração vem da memória (a última que deu para ler): é justamente quando o aviso mais importa.
+  if (!cfg.error && cfg.data) {
+    const lida = cfg.data as ConfigAlerta
+    // Durante a queda o banco não guardou o aviso: a memória sabe que o aviso de banco já saiu (para não repetir e para o "voltou").
+    configDoAlerta = configDoAlerta?.alerta_tipo === 'banco' ? { ...lida, alerta_tipo: 'banco', alerta_em: configDoAlerta.alerta_em } : lida
+  }
+  const c = configDoAlerta
+  if (!c) return
   const ia = estadoIA()
-  const d = decidirAviso(c, { iaOk: ia.ok, iaProblema: ia.problema, iaDesde: ia.desde, whatsappEstado })
+  const d = decidirAviso(c, { iaOk: ia.ok, iaProblema: ia.problema, iaDesde: ia.desde, whatsappEstado, bancoFalhas: banco.falhas, bancoDesde: banco.desde })
   if (d.acao === 'nada') return
   const agora = new Date().toISOString()
+  const guardar = async (alerta_tipo: string | null, alerta_em: string | null) => {
+    configDoAlerta = { ...c, alerta_tipo, alerta_em }
+    const g = await sb.from('granninha_saude').update({ alerta_tipo, alerta_em }).eq('id', 1)
+    if (g.error) console.error('[alerta] não guardei no banco (fica na memória):', g.error.message)
+  }
   if (d.acao === 'avisar' && !d.aviso!.entregavel) {
     console.error('[alerta] problema sem como avisar por WhatsApp:', d.aviso!.tipo)
-    await sb.from('granninha_saude').update({ alerta_tipo: d.aviso!.tipo, alerta_em: agora }).eq('id', 1)
+    await guardar(d.aviso!.tipo, agora)
     return
   }
   const texto = d.acao === 'voltou' ? textoVoltou(c.alerta_tipo ?? '') : d.aviso!.texto
   try {
     await enviarTexto(c.alerta_whats, texto)
     console.log('[alerta]', d.acao, '·', d.motivo, '· para …' + c.alerta_whats.slice(-4))
-    await sb.from('granninha_saude').update({
-      alerta_tipo: d.acao === 'voltou' ? null : d.aviso!.tipo,
-      alerta_em: d.acao === 'voltou' ? null : agora,
-    }).eq('id', 1)
+    await guardar(d.acao === 'voltou' ? null : d.aviso!.tipo, d.acao === 'voltou' ? null : agora)
   } catch (e) {
     console.error('[alerta] não consegui avisar:', (e as Error).message)
   }
@@ -424,6 +436,7 @@ export function iniciar(porta = PORTA) {
         ])
         res.writeHead(200, { 'Content-Type': 'application/json' }).end(
           JSON.stringify({ ok: true, whatsapp: wa, ia: { ...estadoIA(), sonda: estadoSonda() }, mensagens_24h: hoje.count ?? null, erros_24h: falhas.count ?? null, erros_envio_desde_inicio: erros, ultima_mensagem: ultimaMensagem, fila: filas.size, vigia,
+            banco: { ok: banco.falhas === 0, falhas_seguidas: banco.falhas, desde: banco.desde, ultimo_erro: banco.ultimoErro },
             avisos: { modo: estadoAvisos.modo, ultimo_ciclo: estadoAvisos.ultimoCiclo, enviados_desde_inicio: estadoAvisos.enviados, falhas_desde_inicio: estadoAvisos.falhas, ultimo_erro: estadoAvisos.ultimoErro,
               reposicao_fixas: { modo: estadoReposicao.modo, ultimo_ciclo: estadoReposicao.ultimoCiclo, fixas_lidas: estadoReposicao.fixasLidas, criadas_desde_inicio: estadoReposicao.criadasDesdeInicio, ultimo_erro: estadoReposicao.ultimoErro },
               resumo_diario: { modo: estadoResumo.modo, ultimo_ciclo: estadoResumo.ultimoCiclo, enviados_desde_inicio: estadoResumo.enviados, falhas_desde_inicio: estadoResumo.falhas, ultimo_erro: estadoResumo.ultimoErro },
@@ -483,7 +496,11 @@ export function iniciar(porta = PORTA) {
   const bater = async () => {
     try {
       const wa = await statusSessao().catch((e) => ({ estado: 'gateway fora: ' + (e as Error).message.slice(0, 80), numero: null }))
-      await sb.from('granninha_saude').upsert({ id: 1, whatsapp_estado: wa.estado, whatsapp_numero: wa.numero, fila: filas.size, atualizado_em: new Date().toISOString() })
+      // O próprio batimento é a sonda do banco: se a gravação falhar, conta uma falha (PGRST003 em 2026-12-07 passou horas sem ninguém ver).
+      const gravou = await sb.from('granninha_saude').upsert({ id: 1, whatsapp_estado: wa.estado, whatsapp_numero: wa.numero, fila: filas.size, atualizado_em: new Date().toISOString() })
+        .then((r) => r.error?.message ?? null, (e) => (e as Error).message)
+      banco = registrarBanco(banco, gravou)
+      if (gravou) console.error('[banco] batimento não gravou (' + banco.falhas + ' seguida(s)):', gravou)
       // O gateway desiste da sessão depois de 3 tentativas em ~10 s e fica parado até alguém mandar start (ver vigia-whatsapp.ts).
       const v = await vigiar(vigia, wa.estado, Date.now(), iniciarSessao)
       if (v) console.error('[vigia]', v)
@@ -572,7 +589,7 @@ export function iniciar(porta = PORTA) {
   }
   if (process.env.SEM_BATIMENTO !== '1') {
     void bater()
-    const t = setInterval(bater, 60_000)
+    const t = setInterval(bater, Number(process.env.BATIMENTO_MS) || 60_000) // BATIMENTO_MS só para teste (test/banco-fora.ts)
     srv.on('close', () => clearInterval(t))
   }
   return srv

@@ -25,6 +25,23 @@ export interface Sintomas {
   whatsappEstado: string | null
   /** Mensagens com erro nas últimas 24h, se o chamador souber. */
   erros24h?: number | null
+  /** Batimentos seguidos (um por minuto) em que o banco não respondeu, e desde quando. */
+  bancoFalhas?: number
+  bancoDesde?: string | null
+}
+
+/**
+ * Quantos batimentos seguidos sem banco até avisar. Em 2026-12-07 o banco ficou travado (PGRST003) por horas e o /saude seguia "ok":
+ * ninguém soube. 3 minutos separa o soluço da queda.
+ */
+export const FALHAS_DO_BANCO_PARA_AVISAR = 3
+
+export interface EstadoBanco { falhas: number; desde: string | null; ultimoErro: string | null }
+
+/** Conta as falhas seguidas do banco: uma resposta boa zera. */
+export function registrarBanco(e: EstadoBanco, erro: string | null, agora = new Date().toISOString()): EstadoBanco {
+  if (!erro) return { falhas: 0, desde: null, ultimoErro: e.ultimoErro }
+  return { falhas: e.falhas + 1, desde: e.desde ?? agora, ultimoErro: erro.slice(0, 200) }
 }
 
 export interface Aviso {
@@ -47,6 +64,15 @@ const NOMES: Record<string, string> = {
 
 /** Qual é o problema agora? null = está tudo de pé. */
 export function problemaDe(s: Sintomas): Aviso | null {
+  // Banco primeiro: sem ele nada é anotado, e o resto (IA, fila) também falha por causa dele.
+  if ((s.bancoFalhas ?? 0) >= FALHAS_DO_BANCO_PARA_AVISAR) {
+    const desde = s.bancoDesde ? ` desde ${hora(s.bancoDesde)}` : ''
+    return {
+      tipo: 'banco',
+      texto: `Atenção: o banco da Granninha não está respondendo${desde}. As mensagens dos clientes chegam, mas nada é anotado. Talvez precise reiniciar o Supabase no Coolify.`,
+      entregavel: s.whatsappEstado === 'CONNECTED',
+    }
+  }
   if (!s.iaOk) {
     const nome = NOMES[s.iaProblema ?? 'outro'] ?? NOMES.outro
     const desde = s.iaDesde ? ` desde ${hora(s.iaDesde)}` : ''
@@ -69,7 +95,7 @@ export function problemaDe(s: Sintomas): Aviso | null {
 
 /** Texto de quando volta ao normal. Só sai se houve um aviso de problema antes. */
 export function textoVoltou(tipoAnterior: string): string {
-  const oQue = tipoAnterior.startsWith('ia:') ? 'A IA voltou' : 'O WhatsApp voltou'
+  const oQue = tipoAnterior === 'banco' ? 'O banco voltou' : tipoAnterior.startsWith('ia:') ? 'A IA voltou' : 'O WhatsApp voltou'
   return `${oQue}. Já estou anotando normalmente, e o que ficou pendurado volta sozinho em alguns minutos.`
 }
 
