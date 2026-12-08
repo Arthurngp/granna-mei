@@ -314,10 +314,15 @@ export interface MensagemComEfeito {
  * luz" → "quanto sobrou?" → "desfazer" respondia «desfiz: "quanto sobrou?"» e os R$ 89 ficavam lá.
  */
 export async function ultimaComEfeito(userId: string): Promise<MensagemComEfeito | null> {
+  return (await ultimasComEfeito(userId, 1))[0] ?? null
+}
+
+/** As `n` mensagens mais recentes (3 dias) que ainda têm efeito a desfazer, da mais nova para a mais velha. */
+export async function ultimasComEfeito(userId: string, n: number): Promise<MensagemComEfeito[]> {
   const desde = new Date(Date.now() - 3 * 86400_000).toISOString()
   const { data, error } = await sb.from('mensagens').select('id,texto,tipo,intencao,efeitos,criado_em').eq('user_id', userId).eq('status', 'ok').eq('desfeita', false).gte('criado_em', desde).order('criado_em', { ascending: false }).limit(30)
   falhou(error, 'ultimaComEfeito')
-  return ((data ?? []) as MensagemComEfeito[]).find((m) => temEfeito(m.efeitos)) ?? null
+  return ((data ?? []) as MensagemComEfeito[]).filter((m) => temEfeito(m.efeitos)).slice(0, n)
 }
 
 /** A última mensagem do cliente, com efeito ou não: diz se ele acabou de mandar um DESFAZER. */

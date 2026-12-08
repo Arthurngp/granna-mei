@@ -78,6 +78,8 @@ Bora começar? Me manda o primeiro.`
 const FEZ_ALGO = /^(paguei|pagou|recebi|gastei|comprei|vendi|ganhei|cobrei|transferi|depositei|saquei|tirei|fiz|entrou|saiu|caiu|anota|registra|lanca)\b/
 const ASSUNTO_DA_CONTA: RegExp[] = [
   /\b(cancel\w*|exclu\w*|apag\w*|delet\w*|encerr\w*)( a| minha| meu| o| os| meus)*( minha)? ?(conta|assinatura|plano|cadastro|dados)\b/,
+  // "quero cancelar essa porcaria" (provocação de 2026-12-07 caiu em "fora do assunto"). Com objeto ("cancelar a internet") é conta fixa: não entra.
+  /^(eu )?(quero|vou|queria|preciso|como|da pra|posso|bora) (cancelar|desistir)( (isso|disso|daqui|tudo|ja|agora|logo|por favor|essa? \w+))*$/,
   /\b(minha assinatura|assinatura da granninha|plano da granninha|mudar (de )?plano|trocar (de )?plano)\b/,
   /\bquanto (voce |vc |voces |a granninha )?(custa|cobra|cobram)( (isso|aqui|a granninha|o app|o plano|o sistema|pra usar|usar|de comissao|de taxa|de mensalidade))?$/,
   /\b(qual|quanto) (e |eh )?(o )?(preco|valor) (disso|daqui|do plano|da granninha|da assinatura|da mensalidade)\b/,
