@@ -37,7 +37,7 @@ export default function MeuMei() {
       : frac >= 0.9
         ? { pose: 'sino' as const, titulo: 'Muito perto do limite', texto: `Faltam só ${brl(resta)} para o teto do ano. Converse com seu contador antes de passar.` }
         : frac >= 0.7
-          ? { pose: 'mei' as const, titulo: 'Atenção ao limite', texto: `Você ainda pode faturar ${brl(resta)} em ${ano}, cerca de ${brl(resta / mesesRestantes)} por mês até dezembro.` }
+          ? { pose: 'mei' as const, titulo: 'Atenção ao limite', texto: mesesRestantes > 1 ? `Você ainda pode faturar ${brl(resta)} em ${ano}, cerca de ${brl(resta / mesesRestantes)} por mês até dezembro.` : `Você ainda pode faturar ${brl(resta)} até 31 de dezembro.` }
           : { pose: 'heroi' as const, titulo: 'Dentro do limite, com folga', texto: `Você ainda pode faturar ${brl(resta)} em ${ano}.` }
 
   return (
