@@ -741,6 +741,37 @@ select.entrada {
   letter-spacing: -0.01em;
   white-space: nowrap;
 }
+/* Do iPad para cima a coluna não encosta na borda da tela: o trilho que sangra 16px cortava a última carteira no meio. Ali elas quebram linha e aparecem todas. */
+@media (min-width: 640px) {
+  .trilho {
+    margin: 0;
+    padding: 2px 0 6px;
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+  .carteira {
+    flex: 1 1 148px;
+  }
+}
+
+/* O botão de cookies vem do script de rastreio (shadow DOM, fixo no canto de baixo) e cobria o "Início" da barra de baixo.
+   O transform faz do hospedeiro a referência dos filhos fixos; com altura zero logo acima da barra, o botão e o aviso sobem sem mexer no script. */
+body:has(.tabbar) #trk-consent {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--tab-h) + var(--sab));
+  height: 0;
+  transform: translateZ(0);
+  z-index: 2147483645;
+}
+/* No computador não há barra de baixo, mas o canto ficava em cima da assinatura do menu lateral (248px): o botão vai para o canto do conteúdo. */
+@media (min-width: 960px) {
+  body:has(.tabbar) #trk-consent {
+    left: 248px;
+    bottom: 0;
+  }
+}
 
 /* ---------- Gráficos ---------- */
 .grafico {

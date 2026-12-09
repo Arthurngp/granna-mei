@@ -53,10 +53,17 @@ export default function Inicio() {
   const fracMei = fat.total / LIMITE_MEI
 
   const recado = useMemo((): { pose: Pose; texto: JSX.Element } => {
-    const atrasadas = s.contas.filter((c) => c.status === 'aberta' && c.vencimento < h)
+    // A pagar e a receber vencidos são coisas opostas: somar os dois chamava de "conta atrasada" o dinheiro que devem à cliente.
+    const vencidas = s.contas.filter((c) => c.status === 'aberta' && c.vencimento < h)
+    const atrasadas = vencidas.filter((c) => c.tipo === 'pagar')
+    const devendo = vencidas.filter((c) => c.tipo === 'receber')
     if (atrasadas.length) {
       const soma = atrasadas.reduce((a, c) => a + c.valor, 0)
       return { pose: 'sino', texto: <>Você tem <b>{atrasadas.length === 1 ? '1 conta atrasada' : `${atrasadas.length} contas atrasadas`}</b>, somando {brl(soma)}. Vale resolver hoje para não acumular.</> }
+    }
+    if (devendo.length) {
+      const soma = devendo.reduce((a, c) => a + c.valor, 0)
+      return { pose: 'sino', texto: <>Tem <b>{devendo.length === 1 ? '1 valor a receber atrasado' : `${devendo.length} valores a receber atrasados`}</b>, somando {brl(soma)}. Vale cobrar hoje.</> }
     }
     if (fracMei >= 0.7) return { pose: 'mei', texto: <>Seu faturamento do ano já passou de <b>{pct(fracMei)} do limite do MEI</b>. Veja quanto falta em Meu MEI antes de chegar perto do teto.</> }
     if (tAnt.saiu > 0 && t.saiu < tAnt.saiu * 0.9) return { pose: 'crescimento', texto: <>Você está gastando <b>menos que no mês passado</b>. Continue assim que sobra mais no fim do mês.</> }
