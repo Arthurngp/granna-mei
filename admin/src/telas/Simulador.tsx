@@ -1,5 +1,6 @@
 import { Check, CheckCheck, Clock3, ExternalLink, FileText, KeyRound, Mic, Paperclip, RotateCcw, Send, Square, Trash2, TriangleAlert, UserPlus } from 'lucide-react'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { reais } from '../custo'
 import { api } from '../sb'
 import { dataBR, Falha, NOME_SITUACAO } from './comum'
 import { Pagina } from './visao/layout'
@@ -21,6 +22,7 @@ interface Conta {
   assinatura: { status: string; trial_fim: string } | null
   codigo: { codigo: string; expira_em: string } | null
   criado_em: string | null
+  contas?: { nome: string; tipo: string; principal: boolean; saldo: number }[]
 }
 interface Slot {
   numero: string
@@ -530,6 +532,20 @@ function Painel({ slot, ambiente, mudou, detalhe, escolhida, mandarCodigo, limpo
                 </>
               )}
             </dl>
+            {!!c.contas?.length && (
+              <div className="simu-contas">
+                <small>Contas agora</small>
+                {c.contas.map((x) => (
+                  <div key={x.nome} className="simu-contas-linha">
+                    <span>
+                      {x.nome}
+                      {x.principal && <b className="simu-tag bom">principal</b>}
+                    </span>
+                    <span className={x.tipo !== 'cartao' && x.saldo < 0 ? 'simu-neg' : ''}>{x.tipo === 'cartao' ? 'cartão' : reais(x.saldo)}</span>
+                  </div>
+                ))}
+              </div>
+            )}
             {!c.verificado && (
               <div className="simu-codigo">
                 <small>Código para confirmar o número</small>

@@ -410,6 +410,40 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
+.simu-contas {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+}
+.simu-contas > small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.simu-contas-linha {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 0;
+  border-top: 1px solid var(--line-2);
+}
+.simu-contas-linha span:first-child {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.simu-contas-linha span:last-child {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.simu-contas-linha .simu-tag {
+  font-size: 11px;
+}
+.simu-neg {
+  color: var(--out);
+}
 .simu-leu {
   font-style: italic;
 }

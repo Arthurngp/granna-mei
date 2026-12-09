@@ -13,6 +13,7 @@ import { falhou, formatarNumero, sb } from './banco.ts'
 import { linhaContaPadrao, linhasCategoriasPadrao } from './config-whats-fluxo.ts'
 import { excluirContaDefinitivo } from './excluir.ts'
 import { esperaMs } from './rajada.ts'
+import { saldosDas } from './saldo.ts'
 import {
   eventoDoSimulador, eventosDoSimulador, guardarMidiaDoSimulador, limparCaixaDoSimulador, MIDIA_MAX_BYTES, numeroDoSimulador, registrarNoSimulador, SIM_NUMEROS, type TipoEnvioSim,
 } from './simulador.ts'
@@ -58,6 +59,8 @@ interface ContaSim {
   assinatura: { status: string; trial_fim: string } | null
   codigo: { codigo: string; expira_em: string } | null
   criado_em: string | null
+  /** As contas como estão agora, com o saldo de hoje (o mesmo do "quanto tenho"): para ver o efeito do que se manda na conversa. */
+  contas: { nome: string; tipo: string; principal: boolean; saldo: number }[]
 }
 
 async function contaDoNumero(numero: string): Promise<ContaSim | null> {
@@ -67,11 +70,19 @@ async function contaDoNumero(numero: string): Promise<ContaSim | null> {
   falhou(p.error, 'simulador: conta do número')
   const l = p.data?.[0] as { id: string; nome: string | null; whats_verificado: boolean; onboarding_via?: string | null; config_whats?: { etapa?: string } | null; criado_em?: string } | undefined
   if (!l) return null
-  const [u, a, v] = await Promise.all([
+  const [u, a, v, cs, ls] = await Promise.all([
     sb.auth.admin.getUserById(l.id),
     sb.from('assinaturas').select('status,trial_fim').eq('user_id', l.id).maybeSingle(),
     sb.from('verificacoes').select('codigo,expira_em').eq('user_id', l.id).maybeSingle(),
+    sb.from('carteiras').select('id,nome,tipo,padrao,saldo_inicial').eq('user_id', l.id).order('nome'),
+    // shortcut: até 5000 lançamentos, sobra para uma conta de teste; conta de teste com mais que isso mostraria o saldo errado.
+    sb.from('lancamentos').select('tipo,valor,carteira_id,carteira_destino_id').eq('user_id', l.id).limit(5000),
   ])
+  const carts = (cs.data ?? []) as { id: string; nome: string; tipo: string; padrao: boolean; saldo_inicial: number }[]
+  const saldos = saldosDas(
+    carts.map((c) => ({ id: c.id, saldoInicial: Number(c.saldo_inicial) })),
+    (ls.data ?? []).map((x) => ({ tipo: x.tipo as string, valor: Number(x.valor), carteiraId: x.carteira_id as string, carteiraDestinoId: (x.carteira_destino_id as string | null) ?? undefined })),
+  )
   return {
     user_id: l.id,
     nome: l.nome ?? '',
@@ -82,6 +93,7 @@ async function contaDoNumero(numero: string): Promise<ContaSim | null> {
     assinatura: (a.data as ContaSim['assinatura']) ?? null,
     codigo: v.data && new Date(v.data.expira_em as string).getTime() > Date.now() ? (v.data as ContaSim['codigo']) : null,
     criado_em: l.criado_em ?? null,
+    contas: carts.map((c) => ({ nome: c.nome, tipo: c.tipo, principal: !!c.padrao, saldo: Math.round((saldos[c.id] ?? 0) * 100) / 100 })),
   }
 }
 

@@ -548,7 +548,7 @@ const simMock = (() => {
     ]],
   ])
   const contas = new Map<string, Record<string, unknown> | null>([
-    [N, { user_id: 'u-sim1', nome: 'Ana Teste', email: 'sim1-3f9a2c@simulador.granninha.com.br', verificado: true, onboarding_via: 'whats', etapa_config: 'fim', assinatura: { status: 'trial', trial_fim: t(-7 * 24 * 60).slice(0, 10) }, codigo: null, criado_em: t(13) }],
+    [N, { user_id: 'u-sim1', nome: 'Ana Teste', email: 'sim1-3f9a2c@simulador.granninha.com.br', verificado: true, onboarding_via: 'whats', etapa_config: 'fim', assinatura: { status: 'trial', trial_fim: t(-7 * 24 * 60).slice(0, 10) }, codigo: null, criado_em: t(13), contas: [{ nome: 'Caixinha Nubank', tipo: 'investimento', principal: false, saldo: 500 }, { nome: 'Cartão Nubank', tipo: 'cartao', principal: false, saldo: -180 }, { nome: 'Inter', tipo: 'banco', principal: false, saldo: -42.5 }, { nome: 'Nubank', tipo: 'banco', principal: true, saldo: 1250 }] }],
     [numeros[1], { user_id: 'u-sim2', nome: 'Bruno Teste', email: 'sim2-81be04@simulador.granninha.com.br', verificado: false, onboarding_via: 'whats', etapa_config: null, assinatura: { status: 'trial', trial_fim: t(-7 * 24 * 60).slice(0, 10) }, codigo: { codigo: '730214', expira_em: t(-25) }, criado_em: t(2) }],
   ])
   return { numeros, ev, msgs, contas, push }

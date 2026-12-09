@@ -951,14 +951,110 @@ await caso('CAÇA: fixas "água varia" explica; "netflix 55" pede o dia em vez d
   assert.equal(estado()?.etapa, 'fixas')
 })
 
-await caso('CAÇA: /configurar "quero mudar meu banco principal" aponta o painel e não abre "Qual banco?"', async () => {
+await caso('CAÇA: /configurar "apagar uma conta" aponta o painel e não abre "Qual banco?"', async () => {
   semearNova()
   await confirmar()
   await pularAte('fim')
   await fala('/configurar')
-  const r = await fala('quero mudar meu banco principal')
-  assert.match(r, /^Mudar ou apagar o que já existe ainda é pelo painel/, r)
+  const r = await fala('apagar uma conta')
+  assert.match(r, /^Apagar ou renomear conta ainda é pelo painel/, r)
   assert.equal(estado()?.etapa, 'fim')
+  assert.deepEqual(carteiras().map((c) => c.nome), ['Conta do banco'])
+})
+
+/** Cadastro com Nubank 800 e Inter 200, terminado. */
+const comDoisBancos = async () => {
+  semearNova()
+  await confirmar()
+  await pularAte('banco')
+  await fala('nubank')
+  await fala('800')
+  await fala('inter')
+  await fala('200')
+  await pularAte('fim')
+  assert.deepEqual(carteiras().map((c) => [c.nome, !!c.padrao]), [['Nubank', true], ['Inter', false]])
+}
+const idDe = (nome: string) => carteira(nome)!.id as string
+
+await caso('/CONFIGURAR troca a conta principal, e o gasto sem conta dita cai na nova', async () => {
+  await comDoisBancos()
+  await fala('/configurar')
+  assert.match(await fala('quero mudar meu banco principal'), /^Qual conta vira a principal\? Você tem: Nubank e Inter\.$/)
+  assert.equal(estado()?.etapa, 'novo')
+  assert.match(await fala('o inter'), /^Pronto, o Inter agora é a sua conta principal\. O que você me mandar sem dizer a conta cai no Inter\.$/)
+  assert.deepEqual(carteiras().filter((c) => c.padrao).map((c) => c.nome), ['Inter'])
+  assert.equal(estado()?.etapa, 'fim')
+  assert.equal(estado()?.ajuste, undefined)
+  ia.regras = [[/marmita/, acoes(acao({ valor: 18, descricao: 'Marmita', meio: null, carteira_id: null, categoria_id: null }))]]
+  await fala('gastei 18 de marmita')
+  assert.equal(lancs().at(-1)?.carteira_id, idDe('Inter'), 'o gasto sem conta dita não caiu na principal nova')
+  // Tudo numa frase, e a que já é principal.
+  await fala('/configurar')
+  assert.match(await fala('o nubank é a principal'), /^Pronto, o Nubank agora é a sua conta principal/)
+  await fala('/configurar')
+  assert.match(await fala('principal nubank'), /^O Nubank já é a sua conta principal\.$/)
+  assert.deepEqual(carteiras().filter((c) => c.padrao).map((c) => c.nome), ['Nubank'])
+})
+
+await caso('/CONFIGURAR acerta o saldo de hoje (com lançamento passado e futuro) e diz o de antes', async () => {
+  await comDoisBancos()
+  const nu = idDe('Nubank')
+  E.tabelas.lancamentos.push({ id: 'l1', user_id: NOVA, tipo: 'entrada', valor: 100, carteira_id: nu, carteira_destino_id: null, data: '2026-01-10', descricao: 'Venda' })
+  E.tabelas.lancamentos.push({ id: 'l2', user_id: NOVA, tipo: 'saida', valor: 30, carteira_id: nu, carteira_destino_id: null, data: '2099-01-10', descricao: 'Boleto' })
+  await fala('/configurar')
+  const r = await fala('corrigir o saldo do nubank pra 500')
+  assert.match(r, /^Pronto, o Nubank agora está com R\$ 500,00\. Antes eu tinha R\$ 870,00 no Nubank\.$/, r)
+  assert.equal(saldoDe(nu), 500)
+  assert.equal(saldoDe(idDe('Inter')), 200, 'mexeu em outra conta')
+  assert.equal(estado()?.etapa, 'fim')
+  // O mesmo número que o "quanto tenho" usa.
+  const { carregarBase } = await import('../src/base.ts')
+  const { saldosDaBase } = await import('../src/consultas.ts')
+  assert.equal(saldosDaBase(await carregarBase(NOVA))[nu], 500)
+})
+
+await caso('/CONFIGURAR acerta o saldo aos poucos: qual conta, quanto; conta que não existe nunca é criada', async () => {
+  await comDoisBancos()
+  await fala('/configurar')
+  assert.match(await fala('acertar saldo'), /^De qual conta é o saldo\? Você tem: Nubank e Inter\.$/)
+  assert.match(await fala('inter'), /^Quanto tem no Inter hoje\?$/)
+  assert.match(await fala('250'), /^Pronto, o Inter agora está com R\$ 250,00\. Antes eu tinha R\$ 200,00 no Inter\.$/)
+  assert.equal(saldoDe(idDe('Inter')), 250)
+  await fala('/configurar')
+  assert.match(await fala('saldo do bradesco 300'), /^Não achei essa conta aqui\. De qual conta é o saldo\? Você tem: Nubank e Inter\.$/)
+  assert.equal(carteiras().length, 2, 'criou conta')
+  assert.match(await fala('nubank'), /^Pronto, o Nubank agora está com R\$ 300,00/)
+  // Caixinha: "saldo da caixinha" acha a única caixinha; "nubank" sozinho continua sendo o banco.
+  await fala('/configurar')
+  await fala('caixinha do nubank 500')
+  await fala('não')
+  await fala('/configurar')
+  assert.match(await fala('saldo da caixinha 650'), /^Pronto, a Caixinha Nubank agora está com R\$ 650,00\. Antes eu tinha R\$ 500,00 na Caixinha Nubank\.$/)
+  await fala('/configurar')
+  assert.match(await fala('saldo do nubank 310'), /^Pronto, o Nubank agora está com R\$ 310,00/)
+  // Não quis mais: sai sem mexer.
+  await fala('/configurar')
+  await fala('acertar saldo')
+  assert.match(await fala('não'), /^Beleza, deixei tudo como estava\.$/)
+  assert.equal(estado()?.ajuste, undefined)
+  await fala('/configurar')
+  await fala('saldo do bradesco 300')
+  assert.match(await fala('esquece'), /^Beleza, deixei tudo como estava\.$/)
+})
+
+await caso('/CONFIGURAR: pergunta do ajuste ignorada vai para o fim, nunca para o começo do cadastro; /configurar de novo não herda o ajuste', async () => {
+  await comDoisBancos()
+  await fala('/configurar')
+  await fala('acertar saldo')
+  const rs: string[] = []
+  for (let i = 0; i < 4; i++) rs.push(await fala('bom dia, tudo bem com você hoje'))
+  assert.equal(estado()?.etapa, 'fim', rs.join(' | '))
+  assert.ok(rs.some((r) => /De qual conta é o saldo/.test(r)), 'a pergunta do ajuste nunca voltou: ' + rs.join(' | '))
+  await fala('/configurar')
+  await fala('acertar saldo')
+  const r = await fala('/configurar')
+  assert.match(r, /O que tem de novo pra configurar/, r)
+  assert.equal(estado()?.ajuste, undefined)
 })
 
 await caso('CAÇA: lançamento com pergunta aberta no meio do cadastro: "nubank" e "400" respondem o cadastro e a pergunta aberta é lembrada', async () => {
