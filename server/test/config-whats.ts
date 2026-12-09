@@ -839,4 +839,21 @@ await caso('/CONFIGURAR de quem fez o cadastro pelo SITE (sem config_whats): cai
   assert.equal(carteira('Inter')?.saldo_inicial, 300)
 })
 
+await caso('RODADA IA: "pix" no banco pergunta qual app; "sim" em "tem outro cartão?" pede o cartão; a pergunta que volta é "Tem outro cartão?"', async () => {
+  semearNova()
+  await confirmar()
+  await fala('beleza')
+  assert.match(await fala('pix'), /O pix cai em algum banco ou app/)
+  semear()
+  semearNova()
+  await confirmar()
+  await pularAte('cartao')
+  await fala('nubank dia 8')
+  assert.match(await fala('sim'), /^Boa! De qual banco é o cartão/)
+  ia.regras = [[/uber/, acoes(acao({ valor: 30, descricao: 'Uber', carteira_id: 'banco' }))]]
+  const r = await fala('gastei 30 de uber')
+  assert.match(r, /Tem outro cartão\? Se tem/, r)
+  assert.doesNotMatch(r, /Usa cartão de crédito/, r)
+})
+
 fim()

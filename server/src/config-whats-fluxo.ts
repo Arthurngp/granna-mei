@@ -189,6 +189,8 @@ async function irPara(userId: string, e: EstadoConfig, etapa: Etapa, extra: Part
 
 /** A pergunta da etapa, olhando o que já existe: quem já disse uma caixinha ouve "Além da Caixinha Nubank, tem outra?", não a pergunta crua de novo. */
 async function perguntaViva(userId: string, e: EstadoConfig, nomeConta?: string): Promise<string> {
+  // Já anotou um cartão: repetir "Usa cartão de crédito?" soa como se tivesse esquecido (provocação, 2026-12-09).
+  if (e.etapa === 'cartao' && e.cartoes) return 'Tem outro cartão? Se tem, me diz o banco e o dia que vence a fatura.'
   if (e.etapa === 'reserva') {
     const rs = (await bancosDe(userId)).filter((c) => c.tipo === 'investimento')
     if (rs.length) return `Além ${rs.length === 1 ? naConta(rs[0].nome).replace(/^na /, 'da ').replace(/^no /, 'do ') : 'dessas'}, tem outra caixinha, poupança ou investimento?`
@@ -444,6 +446,9 @@ export async function responder(userId: string, e: EstadoConfig, texto: string):
       }
       // "2" virava "Anotei R$ 2,00 em dinheiro": número sozinho, sem dizer de qual conta, não é resposta.
       if (/^\s*\d{1,2}\s*$/.test(t)) return { tratou: true, resposta: `Não entendi esse número. ${pergunta(e)}` }
+      // "pix" na pergunta do banco caía em "Isso aí eu não sei te ajudar" (provocação, 2026-12-09).
+      if (/^(no |pelo |por |via )?(pix|transferencia|ted|doc)$/.test(norm(t)) && (e.etapa === 'banco' || e.etapa === 'mais_banco'))
+        return { tratou: true, resposta: 'O pix cai em algum banco ou app. Qual é o seu? Tipo Nubank, Inter, Mercado Pago ou PicPay.' }
       if (!pareceLancamento(t)) {
         const valor = valorNaFrase(t) ?? e.saldoDito ?? null
         // "uns 600" na pergunta do banco: é o saldo, falta o banco. Antes ia para a IA, que respondia "não tenho lançamento de R$ 600" (provocação, 2026-12-09).
@@ -535,7 +540,7 @@ export async function responder(userId: string, e: EstadoConfig, texto: string):
     case 'cartao':
     case 'cartao_dia': {
       if (pulou || (e.etapa === 'cartao' && ehNao(t))) return { tratou: true, resposta: await irPara(userId, e, 'das', { cartao: undefined }) }
-      if (despedidaDe(t)) return NAO_TRATOU
+      if (despedidaDe(t) && !ehSim(t)) return NAO_TRATOU
       if (e.etapa === 'cartao' && ehSim(t)) return { tratou: true, resposta: 'Boa! De qual banco é o cartão, e que dia vence a fatura?' }
       let banco: string | null = null
       let dia: number | null = null
