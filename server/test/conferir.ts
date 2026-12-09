@@ -125,8 +125,24 @@ caso('gasto sem forma de pagamento com várias contas e SEM principal pergunta, 
   assert.ok(r.perguntar?.includes('saiu de qual conta?'))
   assert.deepEqual(r.opcoes!.map((o) => o.id), ['nubank', 'itau', 'santander', 'dinheiro', 'cnu', 'cinter'])
 })
-caso('"no pix" com 3 bancos pergunta só entre os bancos', () => {
-  const r = conferir('paguei 100 no pix', VARIAS, resp(acao({ valor: 100, meio: 'pix' })))
+caso('"no pix" e "no débito" sem dizer o banco vão na principal e avisam (pedido do Arthur, 2026-12-09)', () => {
+  for (const meio of ['pix', 'debito', 'boleto', 'transferencia'] as const) {
+    const r = conferir('paguei 100 no ' + meio, VARIAS, resp(acao({ valor: 100, meio })))
+    assert.equal(r.perguntar, null, meio)
+    assert.equal(r.acoes[0].carteira_id, 'nubank', meio)
+    assert.equal(r.acoes[0].carteiraPrincipal, true, meio)
+  }
+  // Crédito nunca cai na principal (é cartão); dinheiro vai na carteira de dinheiro.
+  assert.ok(conferir('gastei 100 no crédito', VARIAS, resp(acao({ valor: 100, meio: 'credito' }))).perguntar)
+  assert.equal(conferir('100 em dinheiro', VARIAS, resp(acao({ valor: 100, meio: 'dinheiro' }))).acoes[0].carteira_id, 'dinheiro')
+})
+caso('"no pix" com 3 bancos e SEM principal pergunta só entre os bancos', () => {
+  const SEM = { ...VARIAS, carteiras: VARIAS.carteiras.map((c) => ({ ...c, padrao: false })) }
+  const r = conferir('paguei 100 no pix', SEM, resp(acao({ valor: 100, meio: 'pix' })))
+  assert.deepEqual(r.opcoes!.map((o) => o.id), ['nubank', 'itau', 'santander'])
+})
+caso('comprovante de um banco que não é conta do cliente (semPrincipal): pergunta, nunca joga na principal', () => {
+  const r = conferir('paguei 100 no pix', VARIAS, resp(acao({ valor: 100, meio: 'pix' })), { semPrincipal: true })
   assert.deepEqual(r.opcoes!.map((o) => o.id), ['nubank', 'itau', 'santander'])
 })
 caso('a resposta escolhida (forcarCarteira) fecha o lançamento', () => {

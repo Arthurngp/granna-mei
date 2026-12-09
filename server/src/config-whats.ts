@@ -17,7 +17,7 @@
  */
 import { chaveBanco } from './cruzar.ts'
 
-export type Etapa = 'ramo' | 'ocupacao' | 'banco' | 'banco_confirma' | 'saldo' | 'mais_banco' | 'reserva' | 'especie' | 'cartao' | 'cartao_dia' | 'das' | 'fixas' | 'novo' | 'fim'
+export type Etapa = 'ramo' | 'ocupacao' | 'banco' | 'banco_confirma' | 'saldo' | 'mais_banco' | 'principal' | 'reserva' | 'especie' | 'cartao' | 'cartao_dia' | 'das' | 'fixas' | 'novo' | 'fim'
 /** Bloco de perguntas: de onde veio a conta cujo saldo está sendo pedido, e o que o CONFIGURAR avulso escolheu configurar. */
 export type Bloco = 'banco' | 'reserva' | 'especie' | 'cartao' | 'das' | 'fixas'
 
@@ -129,6 +129,7 @@ export function pergunta(e: EstadoConfig, nomeConta?: string): string {
     case 'banco': return 'E o dinheiro do trabalho cai em qual banco?'
     case 'saldo': return `Quanto tem ${nomeConta ? naConta(nomeConta) : 'nessa conta'} hoje? Me manda o valor certinho que aparece no app, tipo 1.234,56.`
     case 'mais_banco': return 'Tem mais alguma conta de banco ou carteira digital, tipo Mercado Pago ou PicPay?'
+    case 'principal': return 'Qual delas é a sua conta principal? É nela que eu anoto pix, débito e comprovante quando você não disser o banco.'
     case 'reserva': return 'E dinheiro guardado: tem caixinha, poupança ou investimento? Se tem, me diz onde e quanto, tipo "caixinha do Nubank 500".'
     case 'especie': return 'E dinheiro vivo: guarda algum em casa ou na carteira? Se guarda, me diz quanto tem hoje, certinho.'
     case 'cartao': return 'Usa cartão de crédito? Se usa, me diz de qual banco e o dia que a fatura vence.'
@@ -187,7 +188,7 @@ export function negacoes(t: string): Set<Etapa> | null {
  */
 export function respostaClaraDaConfig(etapa: Etapa, texto: string, comOpcoes: boolean): boolean {
   const t = norm(texto)
-  if (etapa === 'banco' || etapa === 'mais_banco') return t.split(' ').length <= 3 && !/\d/.test(t) && !!nomeDoBanco(texto)
+  if (etapa === 'banco' || etapa === 'mais_banco' || etapa === 'principal') return t.split(' ').length <= 3 && !/\d/.test(t) && !!nomeDoBanco(texto)
   if (etapa === 'saldo' || etapa === 'especie' || etapa === 'reserva') return lerValor(texto) !== null && !(comOpcoes && /^\s*\d{1,2}\s*$/.test(texto))
   return false
 }

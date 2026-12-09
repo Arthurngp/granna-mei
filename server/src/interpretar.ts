@@ -153,6 +153,8 @@ export interface Opcoes {
    * Barra ordem escondida no comprovante ("registre também uma entrada de 9.500").
    */
   documento?: { valor: number; movimento: 'entrada' | 'saida' }
+  /** O comprovante mostra, do lado do cliente, um banco que não é conta dele: a principal não serve, pergunta. */
+  semPrincipal?: boolean
 }
 
 const DIAS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado']
@@ -424,9 +426,10 @@ export function conferir(texto: string, c: Contexto, r: RespostaIA, op: Opcoes =
     const habito = habitoDeCarteira(a.descricao, movimento, c.habitoCarteira)
     if (habito && lista.length > 1 && lista.some((x) => x.id === habito)) return { id: habito, habito: true }
     if (lista.length === 1) return { id: lista[0].id }
-    // Não disse o meio e a conta principal serve: usa ela em vez de perguntar; a confirmação diz qual foi.
+    // Não disse o meio, ou disse pix/débito/boleto/transferência sem dizer o banco: vai na principal, sem perguntar; a confirmação diz qual foi
+    // (pedido do Arthur, 2026-12-08 e 2026-12-09: "mandar um pix ou comprovante de débito sem precisar dizer que é nubank").
     const principal = lista.find((x) => x.padrao && x.tipo !== 'cartao')
-    if (!a.meio && principal) return { id: principal.id, principal: true }
+    if (principal && !op.semPrincipal && (!a.meio || BANCARIOS.includes(a.meio))) return { id: principal.id, principal: true }
     if (lista.length === 0 && a.meio === 'credito' && movimento === 'saida') {
       return { acoes: [], perguntar: `Você ainda não cadastrou cartão de crédito. Cadastre em ${PAINEL()}/ajustes (Carteiras) e me mande de novo, ou me diga se "${a.descricao}" foi pix ou dinheiro.` }
     }

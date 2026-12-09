@@ -170,6 +170,10 @@ const maiuscula = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 /** Avança para a etapa seguinte, grava, e devolve a pergunta dela (ou a mensagem final). */
 async function irPara(userId: string, e: EstadoConfig, etapa: Etapa, extra: Partial<EstadoConfig> = {}, nomeConta?: string): Promise<string> {
   const novo: EstadoConfig = { ...e, ...extra, etapa, em: agoraIso(), voltas: 0 }
+  // Saindo do bloco de bancos com 2 contas ou mais: pergunta qual é a principal (pedido do Arthur, 2026-12-09: é onde cai o pix, o débito e o
+  // comprovante sem banco). Com uma só, ela já é a principal.
+  const doBlocoDeBancos = e.etapa === 'banco' || e.etapa === 'mais_banco' || e.etapa === 'banco_confirma' || (e.etapa === 'saldo' && (e.grupo ?? 'banco') === 'banco')
+  if (etapa === 'reserva' && doBlocoDeBancos && (await bancosDe(userId)).filter(ehBanco).length >= 2) return irPara(userId, novo, 'principal')
   // Já tem dinheiro em casa (dito antes, junto com o banco): a pergunta dele não vem. Caixinhas: no máximo 3.
   if (etapa === 'especie' || etapa === 'reserva') {
     const cs = await bancosDe(userId)
@@ -184,7 +188,9 @@ async function irPara(userId: string, e: EstadoConfig, etapa: Etapa, extra: Part
   if (etapa === 'fim') {
     await gravar(userId, novo)
     falhou((await sb.from('perfis').update({ onboarding_feito: true, onboarding_passo: 7 }).eq('id', userId)).error, 'config: concluir')
-    return TEXTO_FIM
+    // A genérica "Conta do banco" (pulou o banco) não ganha a frase: não diz nada a quem não disse o banco.
+    const principal = (await bancosDe(userId)).find((c) => c.padrao && ehDoDiaADia(c) && c.nome !== 'Conta do banco')
+    return principal ? juntar(TEXTO_FIM, `${SOBRE_PRINCIPAL(principal.nome)} ${maiuscula(artigo(principal.nome))} é a sua conta principal; pra trocar, manda /configurar.`) : TEXTO_FIM
   }
   await gravar(userId, novo)
   return perguntaViva(userId, novo, nomeConta)
@@ -192,6 +198,7 @@ async function irPara(userId: string, e: EstadoConfig, etapa: Etapa, extra: Part
 
 /** A pergunta da etapa, olhando o que já existe: quem já disse uma caixinha ouve "Além da Caixinha Nubank, tem outra?", não a pergunta crua de novo. */
 async function perguntaViva(userId: string, e: EstadoConfig, nomeConta?: string): Promise<string> {
+  if (e.etapa === 'principal') return `Qual delas é a sua conta principal: ${emLista((await bancosDe(userId)).filter(ehBanco)).replace(/ e ([^,]+)$/, ' ou $1')}? É nela que eu anoto pix, débito e comprovante quando você não disser o banco.`
   if (e.etapa === 'novo' && e.ajuste) {
     const cs = (await bancosDe(userId)).filter((c) => c.tipo !== 'cartao')
     if (e.ajuste === 'principal') return `Qual conta vira a principal? Você tem: ${emLista(cs.filter((c) => c.tipo === 'banco' || c.tipo === 'dinheiro'))}.`
@@ -208,6 +215,15 @@ async function perguntaViva(userId: string, e: EstadoConfig, nomeConta?: string)
 }
 
 type ContaSimples = { id: string; nome: string; tipo: string; padrao: boolean }
+/** Conta que pode ser a principal: banco ou dinheiro (cartão e caixinha nunca recebem o lançamento sem conta dita). */
+const ehDoDiaADia = (c: ContaSimples) => c.tipo === 'banco' || c.tipo === 'dinheiro'
+/** No cadastro a pergunta é só entre bancos: pix e débito nunca saem do dinheiro vivo. */
+const ehBanco = (c: ContaSimples) => c.tipo === 'banco'
+async function porPrincipal(userId: string, id: string): Promise<void> {
+  falhou((await sb.from('carteiras').update({ padrao: false }).eq('user_id', userId).neq('id', id)).error, 'config: tirar principal')
+  falhou((await sb.from('carteiras').update({ padrao: true }).eq('user_id', userId).eq('id', id)).error, 'config: pôr principal')
+}
+const SOBRE_PRINCIPAL = (nome: string) => `Pix, débito ou comprovante sem dizer o banco eu anoto ${naConta(nome)}.`
 const emLista = (cs: ContaSimples[]) => cs.map((c) => c.nome).join(', ').replace(/, ([^,]*)$/, ' e $1')
 /** "o Nubank", "a Caixinha Nubank", "o dinheiro". */
 const artigo = (nome: string) => (/^dinheiro$/i.test(nome.trim()) ? 'o dinheiro' : naConta(nome).slice(1))
@@ -242,7 +258,7 @@ async function ajustar(userId: string, e: EstadoConfig, t: string, seguindo = fa
   if (seguindo && !naoAchou && !contaCitada(todas, t) && (e.ajuste === 'principal' || (valorNaFrase(t) === null && !ehZerado(t)))) return NAO_TRATOU
   if (e.ajuste === 'principal') {
     // Cartão e caixinha não servem de principal: o lançamento sem conta dita nunca cai neles (granninha.ts e interpretar.ts filtram o tipo).
-    const pool = todas.filter((c) => c.tipo === 'banco' || c.tipo === 'dinheiro')
+    const pool = todas.filter(ehDoDiaADia)
     const c = contaCitada(pool, t) ?? (pool.length === 1 ? pool[0] : null)
     if (!c) {
       const novo = { ...e, em: agoraIso() }
@@ -251,9 +267,8 @@ async function ajustar(userId: string, e: EstadoConfig, t: string, seguindo = fa
     }
     await encerrar(userId, e)
     if (c.padrao) return { tratou: true, resposta: `${maiuscula(artigo(c.nome))} já é a sua conta principal.${pool.length === 1 ? ' Se abriu outra conta, manda /configurar e me fala o banco.' : ''}` }
-    falhou((await sb.from('carteiras').update({ padrao: false }).eq('user_id', userId).neq('id', c.id)).error, 'config: tirar principal')
-    falhou((await sb.from('carteiras').update({ padrao: true }).eq('user_id', userId).eq('id', c.id)).error, 'config: pôr principal')
-    return { tratou: true, resposta: `Pronto, ${artigo(c.nome)} agora é a sua conta principal. O que você me mandar sem dizer a conta cai ${naConta(c.nome)}.` }
+    await porPrincipal(userId, c.id)
+    return { tratou: true, resposta: `Pronto, ${artigo(c.nome)} agora é a sua conta principal. ${SOBRE_PRINCIPAL(c.nome)}` }
   }
   // "c6" é banco, não valor: "saldo do c6 500" achava dois números.
   const v = ehZerado(t) ? 0 : valorNaFrase(t.replace(/\bc6\b/gi, ' ')) ?? e.saldoDito ?? null
@@ -271,7 +286,7 @@ async function ajustar(userId: string, e: EstadoConfig, t: string, seguindo = fa
 
 const blocoDe = (e: EstadoConfig): Bloco | null =>
   e.etapa === 'saldo' ? (e.grupo ?? 'banco')
-  : e.etapa === 'banco' || e.etapa === 'mais_banco' || e.etapa === 'banco_confirma' ? 'banco'
+  : e.etapa === 'banco' || e.etapa === 'mais_banco' || e.etapa === 'banco_confirma' || e.etapa === 'principal' ? 'banco'
   : e.etapa === 'cartao_dia' ? 'cartao'
   : e.etapa === 'reserva' || e.etapa === 'especie' || e.etapa === 'cartao' || e.etapa === 'das' || e.etapa === 'fixas' ? e.etapa
   : null
@@ -554,6 +569,19 @@ export async function responder(userId: string, e: EstadoConfig, texto: string):
         return { tratou: true, resposta: texto || pergunta(novo) }
       }
       return responder(userId, novo, t)
+    }
+    case 'principal': {
+      const pool = (await bancosDe(userId)).filter(ehBanco)
+      const seguir = async (msg: string) => juntar(msg, await irPara(userId, e, 'reserva'))
+      if (pulou || ehNao(t) || ehPronto(t)) {
+        const atual = pool.find((c) => c.padrao)
+        return { tratou: true, resposta: await seguir(atual ? `Beleza, fica ${artigo(atual.nome)}. ${SOBRE_PRINCIPAL(atual.nome)}` : '') }
+      }
+      if (pareceLancamento(t) || pareceDuvida(t) || (despedidaDe(t) && !ehSim(t))) return NAO_TRATOU
+      const c = contaCitada(pool, t)
+      if (!c) return nomeDoBanco(t) ? { tratou: true, resposta: `Não achei essa conta aqui. ${await perguntaViva(userId, e)}` } : NAO_TRATOU
+      await porPrincipal(userId, c.id)
+      return { tratou: true, resposta: await seguir(`Fechado, ${artigo(c.nome)} é a sua principal. ${SOBRE_PRINCIPAL(c.nome)}`) }
     }
     case 'banco':
     case 'mais_banco':
@@ -867,7 +895,7 @@ export async function depoisDaMensagem(userId: string, lido: EstadoConfig, criou
   if (e.etapa === 'fixas' && e.fixasFeitas) return irPara(userId, e, 'fim')
   const voltas = (e.voltas ?? 0) + 1
   if (voltas > MAX_VOLTAS) {
-    const ordem: Etapa[] = ['ramo', 'banco', 'saldo', 'mais_banco', 'reserva', 'especie', 'cartao', 'das', 'fixas', 'fim']
+    const ordem: Etapa[] = ['ramo', 'banco', 'saldo', 'mais_banco', 'principal', 'reserva', 'especie', 'cartao', 'das', 'fixas', 'fim']
     const atual = e.etapa === 'ocupacao' ? 'ramo' : e.etapa === 'cartao_dia' ? 'cartao' : e.etapa === 'banco_confirma' ? (e.voltaPara ?? 'banco') : e.etapa
     const prox = atual === 'novo' ? 'fim' : atual === 'saldo' ? depoisDasContas(e.grupo, e.bancos ?? 0) : ordem[Math.min(ordem.indexOf(atual) + 1, ordem.length - 1)]
     return irPara(userId, e, prox, { ...SEM_AJUSTE, cartao: undefined })
