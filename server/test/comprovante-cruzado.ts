@@ -79,4 +79,14 @@ await caso('banco do comprovante que o cliente não cadastrou: segue como antes 
   void SEM_IA
 })
 
+await caso('comprovante de pix/débito SEM banco legível, com várias contas: cai na principal e avisa, sem perguntar (pedido do Arthur, 2026-12-09)', async () => {
+  comBancos()
+  ia.documento = doc({ transacoes: [{ descricao: 'Padaria', valor: 32, movimento: 'saida', data: null }] })
+  ia.regras = [[/padaria/, acoes(acao({ valor: null, descricao: 'Padaria', categoria_id: null, meio: 'debito' }))]]
+  const r = await msgFoto('f1.jpg', 'padaria')
+  assert.doesNotMatch(r.resposta, /qual conta/i, r.resposta)
+  assert.match(r.resposta, /Conta usada: Nubank, a sua principal/, r.resposta)
+  assert.deepEqual([lancsU1()[0]?.tipo, lancsU1()[0]?.carteira_id], ['saida', 'nubank'])
+})
+
 fim()

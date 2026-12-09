@@ -3,7 +3,7 @@
  * Ordem: registra (sem duplicar) → reconhece o cliente pelo número verificado → confere acesso e uso →
  * transforma áudio, foto ou PDF em texto → entende → grava → responde.
  */
-import { cruzarComprovante } from './cruzar.ts'
+import { chaveBanco, cruzarComprovante, titularEhDono } from './cruzar.ts'
 import { contextoIA } from './ia-config.ts'
 import { temNumeroDeValor, valorConfere } from './numeros.ts'
 import { acessoDe, cadastrosPendentesDoNumero, chaveDoNumero, clientePorNumero, contextoDe, falhou, formatarNumero, historicoRecente, sb, silenciarLembretes, usoDoMes } from './banco.ts'
@@ -558,6 +558,8 @@ async function conversar(cliente: { id: string; nome: string; negocio?: string }
   let documento: { valor: number; movimento: 'entrada' | 'saida' } | undefined
   /** Conta do cliente que o comprovante revela (banco de origem ou de destino cruzado com as carteiras dele): evita perguntar "de qual conta?". */
   let carteiraDoComprovante: string | undefined
+  /** O comprovante mostra, do lado do cliente, um banco que não é conta dele: não cai na principal, pergunta de qual conta foi. */
+  let bancoDeFora = false
   const nome = cliente.nome.split(' ')[0]
 
   // Pergunta em aberto (ex.: "qual foi o valor?") ou importação de extrato esperando um sim.
@@ -661,6 +663,10 @@ async function conversar(cliente: { id: string; nome: string; negocio?: string }
       if (cruz) {
         leitura.transacoes[0].movimento = cruz.tipo
         carteiraDoComprovante = cruz.carteira.id
+      } else {
+        const entrada = leitura.transacoes[0].movimento === 'entrada'
+        const [banco, titular] = entrada ? [leitura.banco_destino, leitura.titular_destino] : [leitura.banco_origem, leitura.titular_origem]
+        bancoDeFora = !!chaveBanco(banco) && (!titular?.trim() || titularEhDono(titular, [cliente.nome, cliente.negocio]))
       }
     }
     texto = textoDoDocumento(leitura, d.caption ?? '')
@@ -999,7 +1005,7 @@ async function conversar(cliente: { id: string; nome: string; negocio?: string }
     return { status: 'pergunta', resposta: pergunta, efeitos: {}, intencao: 'acoes', texto, tokens }
   }
 
-  let it = await interpretar(texto, ctx, { forcarCarteira: forcar.carteira, forcarPessoal: forcar.pessoal, documento })
+  let it = await interpretar(texto, ctx, { forcarCarteira: forcar.carteira, forcarPessoal: forcar.pessoal, documento, semPrincipal: bancoDeFora })
   soma(it.uso)
   // Resposta a "Me diz o que tá errado no último": "era 65" é a correção dele (antes a IA lia como baixa de conta). Lançamento novo, pergunta e
   // DESFAZER seguem normais.

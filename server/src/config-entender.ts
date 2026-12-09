@@ -64,6 +64,7 @@ const PERGUNTA_DA_ETAPA: Partial<Record<Etapa, string>> = {
   ocupacao: 'O que você faz, exatamente?',
   banco: 'Em qual banco cai o dinheiro do trabalho?',
   mais_banco: 'Tem mais alguma conta de banco ou carteira digital?',
+  principal: 'Qual das contas é a principal (onde cai pix, débito e comprovante quando não diz o banco)?',
   reserva: 'Tem caixinha, poupança ou investimento? Onde e quanto?',
   especie: 'Guarda dinheiro vivo em casa ou na carteira? Quanto?',
   novo: 'O que tem de novo pra configurar: conta de banco, caixinha ou investimento, dinheiro em casa, cartão, conta de todo mês, acertar o saldo de uma conta ou trocar a conta principal?',
