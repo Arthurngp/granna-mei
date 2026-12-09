@@ -17,7 +17,9 @@
  */
 import { chaveBanco } from './cruzar.ts'
 
-export type Etapa = 'ramo' | 'ocupacao' | 'banco' | 'banco_confirma' | 'saldo' | 'mais_banco' | 'cartao' | 'cartao_dia' | 'das' | 'fixas' | 'fim'
+export type Etapa = 'ramo' | 'ocupacao' | 'banco' | 'banco_confirma' | 'saldo' | 'mais_banco' | 'reserva' | 'especie' | 'cartao' | 'cartao_dia' | 'das' | 'fixas' | 'novo' | 'fim'
+/** Bloco de perguntas: de onde veio a conta cujo saldo está sendo pedido, e o que o CONFIGURAR avulso escolheu configurar. */
+export type Bloco = 'banco' | 'reserva' | 'especie' | 'cartao' | 'das' | 'fixas'
 
 export interface EstadoConfig {
   etapa: Etapa
@@ -44,6 +46,10 @@ export interface EstadoConfig {
   fixasFeitas?: number
   /** Pediu para parar ("não quero configurar agora"): a etapa onde parou, para o CONFIGURAR retomar dali. */
   pausadaEm?: Etapa
+  /** Etapa saldo: de qual bloco veio a conta (banco, caixinha ou dinheiro), para voltar à pergunta certa depois. */
+  grupo?: 'banco' | 'reserva' | 'especie'
+  /** CONFIGURAR de quem já terminou: só este bloco; ao sair dele, encerra. */
+  avulso?: Bloco
   /** Quantos bancos e cartões já foram cadastrados aqui (teto contra laço). */
   bancos?: number
   cartoes?: number
@@ -118,12 +124,15 @@ export function pergunta(e: EstadoConfig, nomeConta?: string): string {
     case 'ocupacao': return 'E o que você faz, exatamente? Tipo fotógrafa, tatuador, mecânico.'
     case 'banco': return 'E o dinheiro do trabalho cai em qual banco?'
     case 'saldo': return nomeConta ? `Quanto tem ${naConta(nomeConta)} hoje, mais ou menos?` : 'Quanto tem nessa conta hoje, mais ou menos?'
-    case 'mais_banco': return 'Tem mais alguma conta, caixinha ou dinheiro guardado em casa?'
+    case 'mais_banco': return 'Tem mais alguma conta de banco ou carteira digital, tipo Mercado Pago ou PicPay?'
+    case 'reserva': return 'E dinheiro guardado: tem caixinha, poupança ou investimento? Se tem, me diz onde e quanto, tipo "caixinha do Nubank 500".'
+    case 'especie': return 'E dinheiro vivo: guarda algum em casa ou na carteira? Se guarda, quanto tem hoje, mais ou menos?'
     case 'cartao': return 'Usa cartão de crédito? Se usa, me diz de qual banco e o dia que a fatura vence.'
     case 'cartao_dia': return `E a fatura do ${e.cartao ?? 'cartão'} vence que dia?`
     case 'banco_confirma': return e.sugestao ? `Você quis dizer ${e.bancoNome}?` : `${e.bancoNome ?? 'Esse'} é o nome do seu banco, né?`
     case 'das': return `Quer que eu te lembre do DAS do MEI (${real(DAS.valor)}) todo dia ${DAS.dia}?`
     case 'fixas': return 'Última coisa: quais contas chegam todo mês? Me manda uma por vez, tipo "aluguel 900 dia 10". Quando acabar, me fala que é só isso.'
+    case 'novo': return 'O que tem de novo pra configurar? Uma conta de banco, caixinha ou investimento, dinheiro em casa, cartão de crédito ou conta de todo mês?'
     case 'fim': return ''
   }
 }
@@ -141,7 +150,7 @@ export const ehAdiar = (t: string) => /\b(nao quero (configurar|cadastrar|respon
 export const ehConfigurar = (t: string) => /^\/?(configurar|configuracao|configuracoes|ajustes|ajustar|terminar (a )?configuracao|terminar (o )?cadastro)$/.test(norm(t.replace(/^\//, '')))
 export const ehPular = (t: string) => /^(pular|pula|pulo|depois|agora nao|nao quero|prefiro nao|deixa pra la|deixa|nao sei|sei la|nao lembro)$/.test(norm(t))
 // "não tenho cartão" criava o "Cartão Nã Tenho" (provocação do cadastro, 2026-12-09): o NÃO aceita o objeto e o "não" de reforço no fim.
-export const ehNao = (t: string) => /^((nao|n|nem|nenhum|nenhuma)( (tenho|uso|tem|mais|outro|outra|outros|outras|nenhum|nenhuma|cartao|cartoes|conta|contas|banco|bancos|credito|de credito|obrigado|obrigada|nao))*|(e )?so (isso|esse|essa|esses|essas|ele|ela)( mesmo)?)$/.test(norm(t))
+export const ehNao = (t: string) => /^((nao|n|nem|nenhum|nenhuma|nada)( (tenho|uso|tem|mais|outro|outra|outros|outras|nenhum|nenhuma|nada|guardo|invisto|cartao|cartoes|conta|contas|banco|bancos|credito|de credito|caixinha|investimento|dinheiro|obrigado|obrigada|nao))*|(e )?so (isso|esse|essa|esses|essas|ele|ela)( mesmo)?)$/.test(norm(t))
 export const ehSim = (t: string) => /^(sim|s|ss|pode|pode sim|quero|claro|isso|ok|beleza|bora|manda|guarda|pode guardar|sim pode|sim quero)$/.test(norm(t))
 export const ehPronto = (t: string) => /^(pronto|acabou|acabei|so isso|so|nao|n|nenhuma|nenhum|nada|terminei|fim|e isso|era isso|pronto obrigado|pronto obrigada)$/.test(norm(t))
 
