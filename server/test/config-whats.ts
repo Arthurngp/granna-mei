@@ -973,6 +973,7 @@ await caso('CAÇA: lançamento com pergunta aberta no meio do cadastro: "nubank"
   assert.match(g, /\n1\./, 'tem uma pergunta com opções aberta: ' + g)
   const r = await fala('nubank')
   assert.match(r, /^Quanto tem no Nubank hoje.*E ficou esse aqui esperando/s, r)
+  assert.equal(r.split('E ficou esse aqui esperando').length, 2, 'aviso da pergunta aberta em dobro: ' + r)
   const v = await fala('400')
   assert.match(v, /^Anotei R\$ 400,00 no Nubank/, v)
 })
@@ -985,6 +986,14 @@ await caso('CAÇA: "400" → "de quê? Entrou ou saiu?" → "não" larga, não v
   const r = await fala('não')
   assert.match(r, /não anotei/i, r)
   assert.equal(lancs().length, 0)
+})
+
+await caso('CAÇA 2: "não" solto depois do fim não vira "não sei te ajudar"', async () => {
+  semearNova()
+  await confirmar()
+  await pularAte('fim')
+  const r = await fala('não')
+  assert.doesNotMatch(r, /não sei te ajudar/, r)
 })
 
 fim()

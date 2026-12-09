@@ -710,7 +710,8 @@ async function conversar(cliente: { id: string; nome: string; negocio?: string }
   if (saida.config && pend?.tipo === 'pergunta' && fresco && !documento && !anexo && !baixaDoGancho && respostaClaraDaConfig(saida.config.etapa, texto, !!pend.opcoes?.length)) {
     const rc = await responderConfig(cliente.id, saida.config, texto)
     if (rc.uso) soma(rc.uso)
-    if (rc.tratou) return { status: 'ok', resposta: pend.pergunta ? `${rc.resposta}\n\nE ficou esse aqui esperando:\n${pend.pergunta}` : rc.resposta, efeitos: {}, intencao: 'config', texto, tokens }
+    // A fila de perguntas lembra a pergunta aberta sozinha ("E ficou esse aqui esperando"): repetir aqui saía em dobro.
+    if (rc.tratou) return { status: 'ok', resposta: rc.resposta, efeitos: {}, intencao: 'config', texto, tokens }
   }
 
   // Resposta à pergunta da configuração pela conversa (config-whats.ts). Só quando não há pergunta própria em aberto: ela vem primeiro.
@@ -724,7 +725,8 @@ async function conversar(cliente: { id: string; nome: string; negocio?: string }
   // Despedida, agradecimento e "ok" ("tá bom, volto mais tarde"): não é cumprimento nem pedido. Responde curto ou fica em
   // silêncio, sem recomeçar com "Oi, me manda o que entrou", e sem gastar IA. Com pergunta em aberto não entra: a resposta é dela.
   if (!documento && !anexo && !(pend?.tipo && fresco) && !baixaDoGancho) {
-    const dp = despedidaDe(texto)
+    // "não" solto sem pergunta aberta (depois do fim do cadastro, por exemplo) caía em "não sei te ajudar": é só um não, como o "ok".
+    const dp = despedidaDe(texto) ?? (/^(nao|n|nada|nao obrigad[oa])$/.test(texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[.!]+/g, '').trim()) ? 'silencio' : null)
     if (dp === 'silencio') return { status: 'ignorada', resposta: '', efeitos: {}, intencao: 'confirmacao', texto, tokens }
     if (dp) return { status: 'ok', resposta: RESPOSTA_DESPEDIDA[dp], efeitos: {}, intencao: 'despedida', texto, tokens }
   }
