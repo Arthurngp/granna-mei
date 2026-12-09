@@ -211,6 +211,8 @@ const depoisDasContas = (grupo: EstadoConfig['grupo'], bancos: number): Etapa =>
 const grupoDe = (e: EstadoConfig): 'banco' | 'reserva' | 'especie' =>
   e.etapa === 'reserva' || e.etapa === 'especie' ? e.etapa : e.etapa === 'saldo' ? (e.grupo ?? 'banco') : 'banco'
 
+/** "dia 15", "vence", "fatura": é conta a pagar ou cartão, não saldo nem caixinha. */
+const DIA_DE_CONTA = /\b(dia \d{1,2}|todo dia|venc\w*|fatura)\b/
 const juntar = (...p: string[]) => p.filter(Boolean).join('\n\n')
 const LIMPO: Partial<EstadoConfig> = { bancoNome: undefined, voltaPara: undefined, sugestao: undefined, saldoDito: undefined }
 
@@ -434,6 +436,13 @@ export async function responder(userId: string, e: EstadoConfig, texto: string):
       }
       // "ok", "certo", "valeu", "kkk": não é resposta, é reação. Vai para o fluxo normal e a pergunta volta depois. O "sim" é resposta.
       if (despedidaDe(t) && !ehSim(t)) return NAO_TRATOU
+      // "o que é caixinha?" criava a conta "Caixinha Nubank" (rodada com a IA real, 2026-12-09): pergunta nunca vira conta.
+      if (pareceDuvida(t)) {
+        if (e.etapa === 'reserva' && /caixinha|poupanca|investimento|reserva/.test(norm(t))) return { tratou: true, resposta: 'É o dinheiro que fica guardado separado da conta do dia a dia: a caixinha do Nubank, uma poupança, um CDB. Você tem algum? Se não tem, é só dizer não.' }
+        return NAO_TRATOU
+      }
+      // Conta ou cartão com dia ("luz 120 dia 15", "nubank vence dia 8") não é saldo nem caixinha: vai para a conversa normal.
+      if (DIA_DE_CONTA.test(norm(t)) && e.etapa !== 'banco' && e.etapa !== 'mais_banco') return NAO_TRATOU
       if (ehSim(t)) {
         if (e.etapa === 'especie') return { tratou: true, resposta: await registrarContas(userId, e, [{ tipo: 'dinheiro', nome: 'Dinheiro', saldo: null }]) }
         return { tratou: true, resposta: e.etapa === 'reserva' ? 'Onde fica e quanto tem? Tipo "caixinha do Nubank 500" ou "poupança 300".' : 'Qual? Me diz o nome do banco.' }
@@ -522,6 +531,7 @@ export async function responder(userId: string, e: EstadoConfig, texto: string):
       }
       // "não", "não sei", "é só isso" na pergunta do saldo caíam em "Isso aí eu não sei te ajudar" e a pergunta voltava (provocação, 2026-12-09).
       if (pulou || ehNao(t) || ehPronto(t)) return { tratou: true, resposta: juntar('Sem problema, deixo em zero por enquanto. Dá pra ajustar depois no painel.', await seguinte({})) }
+      if (DIA_DE_CONTA.test(norm(t)) || pareceDuvida(t)) return NAO_TRATOU
       let v = lerValor(t) ?? (pareceLancamento(t) ? null : valorNaFrase(t))
       let uso: Uso | null = null
       if (v === null) {
