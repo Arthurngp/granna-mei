@@ -10,7 +10,7 @@ import { centavosDe, saldosDas } from './saldo.ts'
 import { randomUUID } from 'node:crypto'
 import { falhou, sb } from './banco.ts'
 import {
-  abandonou, bancoConhecido, boasVindas, categoriasPadrao, DAS, ehAdiar, ehEspecie, ehNao, ehPronto, ehPular, ehSim, fechamentoDe, lerBanco, lerCartao, lerOcupacao, lerRamo, lerReserva, lerValor,
+  abandonou, bancoConhecido, boasVindas, categoriasPadrao, DAS, ehAdiar, ehEspecie, ehZerado, negacoes, ehNao, ehPronto, ehPular, ehSim, fechamentoDe, lerBanco, lerCartao, lerOcupacao, lerRamo, lerReserva, lerValor,
   MATERIAL_POR_RAMO, MAX_BANCOS, MAX_CARTOES, MAX_VOLTAS, MAIS_FIXA, naConta, nomeDoBanco, norm, pareceDuvida, pareceLancamento, pergunta, sugerirBanco, TEXTO_FIM, valorNaFrase,
   type Bloco, type Etapa, type EstadoConfig,
 } from './config-whats.ts'
@@ -213,6 +213,7 @@ const grupoDe = (e: EstadoConfig): 'banco' | 'reserva' | 'especie' =>
 
 /** "dia 15", "vence", "fatura": é conta a pagar ou cartão, não saldo nem caixinha. */
 const DIA_DE_CONTA = /\b(dia \d{1,2}|todo dia|venc\w*|fatura)\b/
+const PAINEL = () => (process.env.PAINEL_URL ?? 'https://granninha.com.br/painel').replace(/\/+$/, '')
 const juntar = (...p: string[]) => p.filter(Boolean).join('\n\n')
 const LIMPO: Partial<EstadoConfig> = { bancoNome: undefined, voltaPara: undefined, sugestao: undefined, saldoDito: undefined }
 
@@ -354,7 +355,15 @@ export async function responder(userId: string, e: EstadoConfig, texto: string):
   // Quer parar tudo, não só pular a pergunta: para, e o CONFIGURAR retoma daqui (provocação, 2026-12-09: antes ia para a pergunta seguinte).
   if (ehAdiar(t)) {
     await gravar(userId, { ...e, etapa: 'fim', em: agoraIso(), voltas: 0, pausadaEm: e.etapa })
-    return { tratou: true, resposta: 'Tranquilo, paro por aqui. Quando quiser terminar, me manda CONFIGURAR. Enquanto isso, pode me mandar o que entrou ou saiu que eu anoto.' }
+    const assinatura = /cancel/.test(norm(t)) ? ' Se era para cancelar a assinatura, é no painel, em Ajustes, na tela Assinatura.' : ''
+    return { tratou: true, resposta: `Tranquilo, paro por aqui. Quando quiser terminar, me manda CONFIGURAR. Enquanto isso, pode me mandar o que entrou ou saiu que eu anoto.${assinatura}` }
+  }
+  const negadas = negacoes(t)
+  if (negadas?.has(e.etapa)) {
+    const ordem: Etapa[] = ['mais_banco', 'reserva', 'especie', 'cartao', 'das', 'fixas']
+    let i = ordem.indexOf(e.etapa) + 1
+    while (i < ordem.length - 1 && negadas.has(ordem[i])) i++
+    return { tratou: true, resposta: await irPara(userId, e, ordem[i], { cartao: undefined }) }
   }
   // "pra que você quer saber isso?": a IA da ajuda respondia um parágrafo e sugeria lançamento (provocação, 2026-12-09). Curto e a pergunta volta.
   if (e.etapa !== 'fixas' && e.etapa !== 'novo' && /\b(pra que|para que|por que|pq|porque) (voce |vc )?(quer|precisa|ta perguntando|pergunta)\w* (saber|isso)|\b(e )?seguro (isso|passar)\b|\b(isso )?e seguro\b/.test(norm(t)))
@@ -404,6 +413,11 @@ export async function responder(userId: string, e: EstadoConfig, texto: string):
       }
       if (despedidaDe(t)) return NAO_TRATOU
       const n = norm(t)
+      // "quero mudar meu banco principal", "apagar uma conta": por aqui só se adiciona; antes caía em "Qual banco?" (caça a erros, 2026-12-09).
+      if (/\b(mudar|muda|trocar|troca|apagar|apaga|excluir|tirar|remover|corrigir|ajustar|editar|alterar)\b/.test(n)) {
+        await gravar(userId, { ...e, etapa: 'fim', em: agoraIso(), avulso: undefined })
+        return { tratou: true, resposta: `Mudar ou apagar o que já existe ainda é pelo painel: ${PAINEL()}/ajustes, em Contas. Por aqui eu adiciono coisa nova: conta de banco, caixinha, dinheiro em casa, cartão ou conta de todo mês. É só mandar /configurar de novo.` }
+      }
       const escolha: [Bloco, Etapa, string] | null =
         lerReserva(t) || /\b(caixinha|poupanca|investimento|investimentos|reserva|cofrinho|cdb|tesouro|guardado)\b/.test(n) ? ['reserva', 'reserva', 'Onde fica e quanto tem? Tipo "caixinha do Nubank 500" ou "poupança 300".']
         : /\bcart(ao|oes)\b|\bcredito\b|\bfatura\b/.test(n) ? ['cartao', 'cartao', 'De qual banco é o cartão, e que dia vence a fatura?']
@@ -430,7 +444,7 @@ export async function responder(userId: string, e: EstadoConfig, texto: string):
     case 'especie': {
       // Cada pergunta (banco, caixinha, dinheiro em casa) só passa quando a pessoa diz que não tem (pedido do Arthur, 2026-12-09).
       const proxima: Etapa = e.etapa === 'mais_banco' ? 'reserva' : e.etapa === 'reserva' ? 'especie' : 'cartao'
-      if (pulou || ehNao(t)) {
+      if (pulou || ehNao(t) || ((e.etapa === 'reserva' || e.etapa === 'especie') && ehZerado(t))) {
         if (e.etapa === 'banco') return { tratou: true, resposta: juntar('Tudo bem, deixo como "Conta do banco" por enquanto.', await irPara(userId, e, 'saldo', { carteira: undefined, grupo: 'banco' }, 'Conta do banco')) }
         return { tratou: true, resposta: await irPara(userId, e, proxima) }
       }
@@ -455,7 +469,9 @@ export async function responder(userId: string, e: EstadoConfig, texto: string):
         if (e.etapa === 'especie') return { tratou: true, resposta: await registrarContas(userId, e, [{ tipo: 'dinheiro', nome: 'Dinheiro', saldo: null }]) }
         return { tratou: true, resposta: e.etapa === 'reserva' ? 'Onde fica e quanto tem? Tipo "caixinha do Nubank 500" ou "poupança 300".' : 'Qual? Me diz o nome do banco.' }
       }
-      if (!pareceLancamento(t) && (e.etapa === 'especie' || e.etapa === 'reserva')) {
+      // "caixinha no nubank com 500 e uma poupança na caixa com mil": o código pegava só a primeira; a IA lê as duas (caça a erros, 2026-12-09).
+      const varias = (norm(t).match(/\b(caixinha|poupanca|investimento|cdb|tesouro|cofrinho)\b/g) ?? []).length >= 2
+      if (!pareceLancamento(t) && !varias && (e.etapa === 'especie' || e.etapa === 'reserva')) {
         const v = valorNaFrase(t)
         const banco = nomeDoBanco(t)
         // "uns 200", "tenho 150 em casa": na pergunta do dinheiro vivo, o valor é dele.
@@ -469,7 +485,7 @@ export async function responder(userId: string, e: EstadoConfig, texto: string):
       // "pix" na pergunta do banco caía em "Isso aí eu não sei te ajudar" (provocação, 2026-12-09).
       if (/^(no |pelo |por |via )?(pix|transferencia|ted|doc)$/.test(norm(t)) && (e.etapa === 'banco' || e.etapa === 'mais_banco'))
         return { tratou: true, resposta: 'O pix cai em algum banco ou app. Qual é o seu? Tipo Nubank, Inter, Mercado Pago ou PicPay.' }
-      if (!pareceLancamento(t)) {
+      if (!pareceLancamento(t) && !varias) {
         const valor = valorNaFrase(t) ?? e.saldoDito ?? null
         // "uns 600" na pergunta do banco: é o saldo, falta o banco. Antes ia para a IA, que respondia "não tenho lançamento de R$ 600" (provocação, 2026-12-09).
         if (valorNaFrase(t) !== null && /^\s*(uns|umas|tenho|tem|mais ou menos|r\$|\d)/i.test(t) && !nomeDoBanco(t) && !lerReserva(t) && !ehEspecie(t) && !sugerirBanco(t.replace(/[\d.,]+|r\$|reais|uns|umas|tenho|tem|mais ou menos/gi, ' ').trim())) {
@@ -540,7 +556,10 @@ export async function responder(userId: string, e: EstadoConfig, texto: string):
       // "não", "não sei", "é só isso" na pergunta do saldo caíam em "Isso aí eu não sei te ajudar" e a pergunta voltava (provocação, 2026-12-09).
       if (pulou || ehNao(t) || ehPronto(t)) return { tratou: true, resposta: juntar('Sem problema, deixo em zero por enquanto. Dá pra ajustar depois no painel.', await seguinte({})) }
       if (DIA_DE_CONTA.test(norm(t)) || pareceDuvida(t)) return NAO_TRATOU
-      let v = lerValor(t) ?? (pareceLancamento(t) ? null : valorNaFrase(t))
+      // "nubank" na pergunta do saldo da "Conta do banco": é o nome do banco que faltou (antes, "não sei te ajudar").
+      const nb = pareceLancamento(t) ? null : nomeDoBanco(t)
+      if (nb && conta?.nome === 'Conta do banco') return { tratou: true, resposta: await registrarContas(userId, { ...e, etapa: 'banco' }, [{ tipo: 'banco', nome: nb, saldo: valorNaFrase(t) }]) }
+      let v = ehZerado(t) ? 0 : lerValor(t) ?? (pareceLancamento(t) ? null : valorNaFrase(t))
       let uso: Uso | null = null
       if (v === null) {
         const r = await entender(userId, e, t)
@@ -624,6 +643,10 @@ export async function responder(userId: string, e: EstadoConfig, texto: string):
     case 'fixas': {
       if (pulou || ehPronto(t) || ehNao(t)) return { tratou: true, resposta: await irPara(userId, e, 'fim') }
       if (ehSim(t)) return { tratou: true, resposta: 'Manda, uma por vez, tipo "internet 90 dia 25".' }
+      // "água varia" caía em "não sei te ajudar"; "netflix 55" virava gasto de hoje e encerrava (caça a erros, 2026-12-09).
+      if (/\b(varia|variavel|muda|depende)\b/.test(norm(t)) && !/\d/.test(t)) return { tratou: true, resposta: `Conta que muda de valor fica de fora das fixas: quando ela chegar, me manda tipo "água 80 vence dia 10" que eu anoto e te aviso. ${MAIS_FIXA}` }
+      const semDia = /^([a-zà-ú][a-zà-ú ]{1,30}?)\s+(?:r\$\s*)?(\d[\d.,]*)(?:\s*reais)?$/i.exec(t.trim())
+      if (semDia && !pareceLancamento(t) && valorNaFrase(t) !== null) return { tratou: true, resposta: `${maiuscula(semDia[1].trim())} de ${real(valorNaFrase(t)!)} todo mês? Me diz o dia que vence, tipo "${semDia[1].trim().toLowerCase()} ${semDia[2]} dia 10".` }
       return NAO_TRATOU
     }
     default:

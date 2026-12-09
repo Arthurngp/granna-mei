@@ -145,9 +145,37 @@ export const MAIS_FIXA = 'Tem mais alguma conta de todo mês?'
 export const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[.!,?;:]+/g, ' ').replace(/\s+/g, ' ').trim()
 
 /** "não quero configurar agora", "depois eu vejo isso", "tô sem tempo": para a configuração inteira, não só a pergunta. */
-export const ehAdiar = (t: string) => /\b(nao quero (configurar|cadastrar|responder|fazer isso|fazer agora)|(configur|cadastr|termin)\w* (depois|mais tarde|outra hora|outro dia)|depois eu (vejo|configuro|faco|termino|respondo|continuo)|(to|estou|tou) sem tempo|agora nao (da|posso|consigo))\b/.test(norm(t))
+export const ehAdiar = (t: string) => /\b(nao quero (configurar|cadastrar|responder|fazer isso|fazer agora)|(configur|cadastr|termin)\w* (depois|mais tarde|outra hora|outro dia)|depois eu (vejo|configuro|faco|termino|respondo|continuo)|(to|estou|tou) sem tempo|agora nao (da|posso|consigo))\b/.test(norm(t)) || /^(cancelar|cancela|parar|para|chega|quero parar|quero sair|nao quero mais|sair do cadastro)$/.test(norm(t))
 /** Pedido para (re)abrir a configuração pela conversa: CONFIGURAR, /ajustes, /configurações. */
 export const ehConfigurar = (t: string) => /^\/?(configurar|configuracao|configuracoes|ajustes|ajustar|terminar (a )?configuracao|terminar (o )?cadastro)$/.test(norm(t.replace(/^\//, '')))
+/**
+ * "não tenho mais conta nem caixinha", "não tenho cartão e não quero o DAS": um não que cobre mais de uma pergunta (caça a erros, 2026-12-09: o
+ * primeiro criava a "Caixinha Caixa"). Devolve as etapas negadas (2 ou mais), ou null.
+ */
+export function negacoes(t: string): Set<Etapa> | null {
+  const n = norm(t)
+  if (!/^(nao|n|nem)\b/.test(n) || /\d|\bmas\b|\bso (o|a|tenho|uso)\b/.test(n)) return null
+  const s = new Set<Etapa>()
+  if (/\b(conta|contas|banco|bancos)\b/.test(n)) s.add('mais_banco')
+  if (/\b(caixinha|caixinhas|poupanca|investimento|investimentos|reserva|guardado)\b/.test(n)) s.add('reserva')
+  if (/\b(dinheiro|em casa|especie)\b/.test(n)) s.add('especie')
+  if (/\bcart(ao|oes)\b|\bcredito\b/.test(n)) s.add('cartao')
+  if (/\bdas\b|\blembrete\b/.test(n)) s.add('das')
+  return s.size >= 2 ? s : null
+}
+/**
+ * A mensagem é, sem dúvida, resposta da pergunta do cadastro: nome de banco sozinho na pergunta do banco, ou valor na pergunta do saldo. Com uma
+ * pergunta de lançamento aberta ("é do negócio ou da casa?"), ela vem antes: "nubank" ali não tem outra leitura. Número de 1 ou 2 dígitos não,
+ * quando a pergunta aberta tem opções (pode ser o "1" ou "2" dela).
+ */
+export function respostaClaraDaConfig(etapa: Etapa, texto: string, comOpcoes: boolean): boolean {
+  const t = norm(texto)
+  if (etapa === 'banco' || etapa === 'mais_banco') return t.split(' ').length <= 3 && !/\d/.test(t) && !!nomeDoBanco(texto)
+  if (etapa === 'saldo' || etapa === 'especie' || etapa === 'reserva') return lerValor(texto) !== null && !(comOpcoes && /^\s*\d{1,2}\s*$/.test(texto))
+  return false
+}
+/** "tô zerado", "tô liso", "sem nada": zero. */
+export const ehZerado = (t: string) => /\b(zerad[oa]|lis[oa]|sem (nada|um real|grana|dinheiro|um centavo))\b/.test(norm(t))
 export const ehPular = (t: string) => /^(pular|pula|pulo|depois|agora nao|nao quero|prefiro nao|deixa pra la|deixa|nao sei|sei la|nao lembro)$/.test(norm(t))
 // "não tenho cartão" criava o "Cartão Nã Tenho" (provocação do cadastro, 2026-12-09): o NÃO aceita o objeto e o "não" de reforço no fim.
 export const ehNao = (t: string) => /^((nao|n|nem|nenhum|nenhuma|nada)( (tenho|uso|tem|mais|outro|outra|outros|outras|nenhum|nenhuma|nada|guardo|invisto|cartao|cartoes|conta|contas|banco|bancos|credito|de credito|caixinha|investimento|dinheiro|obrigado|obrigada|nao))*|(e )?so (isso|esse|essa|esses|essas|ele|ela)( mesmo)?)$/.test(norm(t))
