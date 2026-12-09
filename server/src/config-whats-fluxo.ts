@@ -10,7 +10,7 @@ import { centavosDe, saldosDas } from './saldo.ts'
 import { randomUUID } from 'node:crypto'
 import { falhou, sb } from './banco.ts'
 import {
-  abandonou, bancoConhecido, boasVindas, categoriasPadrao, DAS, ehAdiar, ehEspecie, ehZerado, negacoes, ehNao, ehPronto, ehPular, ehSim, fechamentoDe, lerBanco, lerCartao, lerOcupacao, lerRamo, lerReserva, lerValor,
+  abandonou, bancoConhecido, boasVindas, categoriasPadrao, comValorExato, DAS, ehAdiar, ehAproximado, ehEspecie, ehZerado, negacoes, ehNao, ehPronto, ehPular, ehSim, fechamentoDe, lerBanco, lerCartao, lerOcupacao, lerRamo, lerReserva, lerValor,
   MATERIAL_POR_RAMO, MAX_BANCOS, MAX_CARTOES, MAX_VOLTAS, MAIS_FIXA, naConta, nomeDoBanco, norm, pareceDuvida, pareceLancamento, pergunta, sugerirBanco, TEXTO_FIM, valorNaFrase,
   type Bloco, type Etapa, type EstadoConfig,
 } from './config-whats.ts'
@@ -196,7 +196,7 @@ async function perguntaViva(userId: string, e: EstadoConfig, nomeConta?: string)
     const cs = (await bancosDe(userId)).filter((c) => c.tipo !== 'cartao')
     if (e.ajuste === 'principal') return `Qual conta vira a principal? Você tem: ${emLista(cs.filter((c) => c.tipo === 'banco' || c.tipo === 'dinheiro'))}.`
     const c = cs.find((x) => x.id === e.carteira)
-    return c ? `Quanto tem ${naConta(c.nome)} hoje?` : `De qual conta é o saldo? Você tem: ${emLista(cs)}.`
+    return c ? `Quanto tem ${naConta(c.nome)} hoje? O valor certinho do app, tipo 1.234,56.` : `De qual conta é o saldo? Você tem: ${emLista(cs)}.`
   }
   // Já anotou um cartão: repetir "Usa cartão de crédito?" soa como se tivesse esquecido (provocação, 2026-12-09).
   if (e.etapa === 'cartao' && e.cartoes) return 'Tem outro cartão? Se tem, me diz o banco e o dia que vence a fatura.'
@@ -211,7 +211,7 @@ type ContaSimples = { id: string; nome: string; tipo: string; padrao: boolean }
 const emLista = (cs: ContaSimples[]) => cs.map((c) => c.nome).join(', ').replace(/, ([^,]*)$/, ' e $1')
 /** "o Nubank", "a Caixinha Nubank", "o dinheiro". */
 const artigo = (nome: string) => (/^dinheiro$/i.test(nome.trim()) ? 'o dinheiro' : naConta(nome).slice(1))
-const SEM_AJUSTE: Partial<EstadoConfig> = { ajuste: undefined, carteira: undefined, saldoDito: undefined }
+const SEM_AJUSTE: Partial<EstadoConfig> = { ajuste: undefined, carteira: undefined, saldoDito: undefined, aprox: undefined }
 const encerrar = (userId: string, e: EstadoConfig) => gravar(userId, { ...e, ...SEM_AJUSTE, etapa: 'fim', em: agoraIso(), avulso: undefined })
 
 /** A conta que a pessoa citou, entre as que já existem ("o inter", "a caixinha", "dinheiro"). Nunca cria conta; ambígua ou desconhecida é null. */
@@ -419,10 +419,45 @@ async function contasDaIA(userId: string, e: EstadoConfig, d: Entendido): Promis
  * dúvida nunca são resposta: vão para a conversa normal, e a pergunta da configuração volta depois. Na etapa das contas de todo mês, só o "é só
  * isso" é tratado aqui: o resto passa pelo leitor normal ("aluguel 900 dia 10").
  */
+const ETAPAS_DE_SALDO = new Set<Etapa>(['ramo', 'ocupacao', 'banco', 'mais_banco', 'banco_confirma', 'saldo', 'reserva', 'especie', 'novo'])
+const LEMBRETE_EXATO = 'Fica esse por enquanto. Quando puder, confere no app e manda /configurar que eu acerto o valor certinho.'
+
+/**
+ * Saldo de cabeça ("nubank uns 600"): pede UMA vez o valor certinho do app e guarda a mensagem. O valor que vier depois entra no lugar e a
+ * mensagem é lida de novo, com tudo o que ela dizia (banco, caixinha). Insistiu no de cabeça ou não sabe: fica ele, com o lembrete do /configurar.
+ */
+async function valorDeCabeca(userId: string, e: EstadoConfig, t: string): Promise<RespostaConfig | null> {
+  if (e.aprox) {
+    const original = e.aprox
+    const limpo: EstadoConfig = { ...e, aprox: undefined }
+    await gravar(userId, limpo)
+    const ficaComCabeca = async (texto: string) => {
+      const r = await responder(userId, limpo, texto)
+      return r.tratou ? { ...r, resposta: juntar(LEMBRETE_EXATO, r.resposta) } : r
+    }
+    const v = valorNaFrase(t.replace(/\bc6\b/gi, ' '))
+    // Mandou a frase inteira de novo ("nubank 612,40"): é ela que vale.
+    if (nomeDoBanco(t) || lerReserva(t) || ehEspecie(t)) return ehAproximado(t) ? ficaComCabeca(comValorExato(t, null)) : responder(userId, limpo, t)
+    if (v !== null) return ehAproximado(t) ? ficaComCabeca(comValorExato(original, v)) : responder(userId, limpo, comValorExato(original, v))
+    if (ehNao(t) || /\b(nao sei|nao lembro|nao tenho como|nao consigo|nao da|depois|agora nao|sei la)\b/.test(norm(t))) return ficaComCabeca(comValorExato(original, null))
+    return null
+  }
+  const vale = ETAPAS_DE_SALDO.has(e.etapa) && !pareceLancamento(t) && !DIA_DE_CONTA.test(norm(t)) && ((e.etapa !== 'ramo' && e.etapa !== 'ocupacao') || !!nomeDoBanco(t) || ehEspecie(t))
+  if (!vale || !ehAproximado(t) || valorNaFrase(t.replace(/\bc6\b/gi, ' ')) === null) return null
+  await gravar(userId, { ...e, em: agoraIso(), aprox: t })
+  return {
+    tratou: true,
+    resposta: e.etapa === 'especie' || ehEspecie(t)
+      ? 'Conta certinho quanto tem, tipo 150 ou 87,50. Com o valor exato, o saldo que eu te mostro bate com o que você tem na mão.'
+      : 'Me manda o valor certinho que aparece no app, com os centavos, tipo 612,40. Com o valor exato, o saldo que eu te mostro bate com o do banco.',
+  }
+}
+
 export async function responder(userId: string, e: EstadoConfig, texto: string): Promise<RespostaConfig> {
   const t = texto.trim()
   if (!t) return NAO_TRATOU
-  const pulou = ehPular(t)
+  // "não" à pergunta da profissão: segue sem ela (antes virava a ocupação "não").
+  const pulou = ehPular(t) || ((e.etapa === 'ramo' || e.etapa === 'ocupacao') && ehNao(t))
   // Quer parar tudo, não só pular a pergunta: para, e o CONFIGURAR retoma daqui (provocação, 2026-12-09: antes ia para a pergunta seguinte).
   if (ehAdiar(t)) {
     await gravar(userId, { ...e, etapa: 'fim', em: agoraIso(), voltas: 0, pausadaEm: e.etapa })
@@ -439,6 +474,8 @@ export async function responder(userId: string, e: EstadoConfig, texto: string):
   // "pra que você quer saber isso?": a IA da ajuda respondia um parágrafo e sugeria lançamento (provocação, 2026-12-09). Curto e a pergunta volta.
   if (e.etapa !== 'fixas' && e.etapa !== 'novo' && /\b(pra que|para que|por que|pq|porque) (voce |vc )?(quer|precisa|ta perguntando|pergunta)\w* (saber|isso)|\b(e )?seguro (isso|passar)\b|\b(isso )?e seguro\b/.test(norm(t)))
     return { tratou: true, resposta: juntar('É pra eu separar o dinheiro de cada lugar e te mostrar quanto você tem de verdade. Não acesso sua conta, só anoto o que você me contar. Se preferir não dizer, manda PULAR.', await perguntaViva(userId, e)) }
+  const cabeca = await valorDeCabeca(userId, e, t)
+  if (cabeca) return cabeca
   switch (e.etapa) {
     case 'ramo': {
       if (pulou) return { tratou: true, resposta: await irPara(userId, e, 'banco') }
@@ -634,7 +671,7 @@ export async function responder(userId: string, e: EstadoConfig, texto: string):
         return irPara(userId, e, depoisDasContas(e.grupo, e.bancos ?? 0), { ...extra, carteira: undefined, pendentes: undefined, grupo: undefined })
       }
       // "não", "não sei", "é só isso" na pergunta do saldo caíam em "Isso aí eu não sei te ajudar" e a pergunta voltava (provocação, 2026-12-09).
-      if (pulou || ehNao(t) || ehPronto(t)) return { tratou: true, resposta: juntar('Sem problema, deixo em zero por enquanto. Dá pra ajustar depois no painel.', await seguinte({})) }
+      if (pulou || ehNao(t) || ehPronto(t)) return { tratou: true, resposta: juntar('Sem problema, deixo em zero por enquanto. Quando tiver o valor certinho, manda /configurar que eu acerto.', await seguinte({})) }
       if (DIA_DE_CONTA.test(norm(t)) || pareceDuvida(t)) return NAO_TRATOU
       // "nubank" na pergunta do saldo da "Conta do banco": é o nome do banco que faltou (antes, "não sei te ajudar").
       const nb = pareceLancamento(t) ? null : nomeDoBanco(t)

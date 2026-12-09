@@ -82,7 +82,33 @@ export async function jsonAnthropic<T>(modelo: string, sistema: string, usuario:
   // A escrita no cache também fica fora de input_tokens e é cobrada a 1,25x: entra no total e vai à parte para o preço.
   const cache = j.usage?.cache_read_input_tokens ?? 0
   const cacheEscrita = j.usage?.cache_creation_input_tokens ?? 0
-  return { dados: uso.input as T, uso: { entrada: (j.usage?.input_tokens ?? 0) + cache + cacheEscrita, saida: j.usage?.output_tokens ?? 0, ...(cache ? { cache } : {}), ...(cacheEscrita ? { cacheEscrita } : {}) } }
+  return { dados: desembrulhar(uso.input as T), uso: { entrada: (j.usage?.input_tokens ?? 0) + cache + cacheEscrita, saida: j.usage?.output_tokens ?? 0, ...(cache ? { cache } : {}), ...(cacheEscrita ? { cacheEscrita } : {}) } }
+}
+
+/**
+ * O Haiku às vezes põe o JSON inteiro dentro do campo de texto ({"resposta": "{\"resposta\": \"...\"}"}), e o cliente recebia o JSON cru
+ * no WhatsApp (rodada com a IA real, 2026-12-09). Tira a casca de todo campo de texto que repete a própria chave.
+ */
+export function desembrulhar<T>(dados: T): T {
+  if (!dados || typeof dados !== 'object') return dados
+  const o = dados as Record<string, unknown>
+  for (const [k, v] of Object.entries(o)) {
+    if (typeof v !== 'string') continue
+    const s = v.trim()
+    if (!s.startsWith('{') || !s.includes(`"${k}"`)) continue
+    try {
+      const p = JSON.parse(s) as Record<string, unknown>
+      if (typeof p?.[k] === 'string') {
+        o[k] = p[k]
+        continue
+      }
+    } catch {
+      // JSON cortado: pega o texto entre as aspas da chave.
+    }
+    const ini = new RegExp(`^\\{\\s*"${k}"\\s*:\\s*"`).exec(s)
+    if (ini) o[k] = s.slice(ini[0].length).replace(/(?<!\\)"\s*\}?\s*$/, '').replace(/\\n/g, '\n').replace(/\\"/g, '"').replace(/\\\\/g, '\\')
+  }
+  return dados
 }
 
 /** Chamada mínima só para saber se uma chave (e, se informado, o modelo) da Anthropic funciona. Mesmo contrato de chamadaMinimaIA. */
