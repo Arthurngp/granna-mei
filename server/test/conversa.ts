@@ -46,7 +46,7 @@ await caso('quem sempre paga a luz no Nubank não é perguntado: anota direto e 
   ia.regras = [[/luz/, acoes(acao({ valor: 89, descricao: 'Luz', meio: null, carteira_id: null }))]]
   const r = await msg('paguei 89 de luz')
   assert.match(r, /saiu R\$ 89,00/, r)
-  assert.match(r, /Usei o Nubank, como das outras vezes\. Se foi em outra conta, é só me dizer\./)
+  assert.match(r, /Conta usada: Nubank, a mesma das outras vezes\. Se foi em outra, é só me dizer\./)
   const nova = lancsU1().filter((l) => l.valor === 89)
   assert.equal(nova.length, 1, 'gravou')
   assert.equal(nova[0].carteira_id, 'nubank')
@@ -65,7 +65,7 @@ await caso('quem diz o meio manda mais que o hábito: pix vai para banco, não p
   ia.regras = [[/lanche/, acoes(acao({ valor: 30, descricao: 'Lanche', meio: 'pix', carteira_id: null }))]]
   const r = await msg('lanche 30 no pix')
   assert.match(r, /Nubank/, 'pix só pode ser banco')
-  assert.doesNotMatch(r, /como das outras vezes/)
+  assert.doesNotMatch(r, /mesma das outras vezes/)
 })
 
 await caso('o hábito vale para entrada também', async () => {
@@ -73,7 +73,7 @@ await caso('o hábito vale para entrada também', async () => {
   ia.regras = [[/Juliana/, acoes(acao({ valor: 35, descricao: 'Corte Juliana', movimento: 'entrada', categoria_id: 'vendas', meio: null, carteira_id: null }))]]
   const r = await msg('recebi 35 da Juliana')
   assert.match(r, /entrou R\$ 35,00/, r)
-  assert.match(r, /Usei o Dinheiro, como das outras vezes/)
+  assert.match(r, /Conta usada: Dinheiro, a mesma das outras vezes/)
 })
 
 /* ---------- perguntas mais claras ---------- */

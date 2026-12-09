@@ -76,7 +76,7 @@ await caso('sem dizer o meio, com conta principal: anota na principal e diz qual
   ia.regras = [[/café/, acoes(acao({ valor: 10, descricao: 'Café', carteira_id: null, meio: null }))]]
   const r = await msg('gastei 10 de café')
   assert.match(r, /saiu R\$ 10,00/, r)
-  assert.match(r, /Usei o Nubank, sua conta principal\. Se foi em outra conta, é só me dizer\./, r)
+  assert.match(r, /Conta usada: Nubank, a sua principal\. Se foi em outra, é só me dizer\./, r)
   assert.equal(saldoNoBanco('nubank'), 990)
 })
 

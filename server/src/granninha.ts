@@ -30,7 +30,8 @@ import { brl as brlComSinal, contasQueFicaramNegativas, ehPerguntaClara, linhasD
 import { foraDoDisponivel } from './cartao.ts'
 import { confirma, ERROU, MSG, reacaoPara } from './voz.ts'
 import { carteiraDoBanco, textoSaldoLido } from './print-banco.ts'
-import { configAtiva, corrigirSaldoImportado, depoisDaMensagem, iniciar as iniciarConfig, responder as responderConfig, responderPrintSaldo, veioPeloWhats } from './config-whats-fluxo.ts'
+import { configAtiva, corrigirSaldoImportado, depoisDaMensagem, iniciar as iniciarConfig, responder as responderConfig, responderPrintSaldo, retomar as retomarConfig, veioPeloWhats } from './config-whats-fluxo.ts'
+import { ehConfigurar } from './config-whats.ts'
 import type { EstadoConfig } from './config-whats.ts'
 import { comNova, depois as depoisDaFila, valorSoltoDuvidoso, type ItemFila } from './fila.ts'
 import { acaoComValorAlto, doisValoresComOu } from './valor-confirmar.ts'
@@ -320,10 +321,14 @@ export async function processar(ev: EventoGateway, opts: { jaRegistrada?: boolea
 
   // Configuração pela conversa: a mensagem não era resposta dela (era um gasto, uma pergunta). Atendida a mensagem, a pergunta da configuração
   // volta no fim, a não ser que a mensagem tenha deixado pergunta própria ou que a fila de perguntas tenha falado: uma pergunta por vez.
-  if (consumo.config && userId && intencao !== 'config' && status === 'ok' && resposta && !filaFalou) {
+  // "ok" e "kkk" ficavam em silêncio, e quem acabou de chegar ficava sem saber se a Granninha travou (provocação, 2026-12-09): a pergunta volta.
+  if (consumo.config && userId && intencao !== 'config' && (status === 'ok' || (intencao === 'confirmacao' && !resposta)) && !filaFalou) {
     try {
       const mais = await depoisDaMensagem(userId, consumo.config, (efeitos.fixas?.length ?? 0) > 0)
-      if (mais) resposta = `${resposta}\n\n${mais}`
+      if (mais) {
+        resposta = resposta ? `${resposta}\n\n${mais}` : mais
+        status = 'ok'
+      }
     } catch (e) {
       console.error('[config] não consegui seguir a configuração:', (e as Error).message.slice(0, 200))
     }
@@ -691,6 +696,15 @@ async function conversar(cliente: { id: string; nome: string; negocio?: string }
     }
   }
 
+  // CONFIGURAR / ajustes: (re)abre a configuração pela conversa, de onde parou (ideia do Arthur, 2026-12-08).
+  if (!documento && !anexo && ehConfigurar(texto)) {
+    const rt = await retomarConfig(cliente.id).catch((e) => (console.error('[config] retomar:', (e as Error).message.slice(0, 200)), null))
+    if (rt) {
+      saida.consumiu = true
+      return { status: 'ok', resposta: rt, efeitos: {}, intencao: 'config', texto, tokens }
+    }
+  }
+
   // Resposta à pergunta da configuração pela conversa (config-whats.ts). Só quando não há pergunta própria em aberto: ela vem primeiro.
   if (saida.config && !documento && !anexo && !(pend?.tipo && fresco) && !baixaDoGancho) {
     const rc = await responderConfig(cliente.id, saida.config, texto)
@@ -945,7 +959,9 @@ async function conversar(cliente: { id: string; nome: string; negocio?: string }
   const queixa = !continua && !documento && !anexo ? reclamacao(texto) : null
   if (queixa) {
     const ult = await ultimaComEfeito(cliente.id)
-    const resposta = queixa === 'errado'
+    const resposta = queixa === 'repetiu'
+      ? 'Desculpa a repetição! O que você mandou já ficou anotado, não precisa mandar de novo. Se quiser conferir, é só me perguntar, tipo "quais contas vencem esse mês?".'
+      : queixa === 'errado'
       ? ult ? (await guardar({ tipo: 'corrigir_ultimo', anteriorMsg: ult.id }), `Me diz o que tá errado no último ("${textoParaMostrar(ult.texto)}"): o valor, a data, a conta ou a categoria? Se quiser tirar, responde DESFAZER.`) : 'Me conta o que tá errado que eu arrumo.'
       : `Poxa, desculpa. Me conta o que você tentou fazer e o que aconteceu, que eu resolvo.${ult ? ' Se foi algo que anotei errado, responde DESFAZER que eu tiro o último.' : ''}`
     return { status: 'ok', resposta, efeitos: {}, intencao: 'ajuda', texto, tokens }
@@ -1269,6 +1285,9 @@ const MEXE_NO_SALDO = new Set(['lancamento', 'transferencia', 'pagar_fatura', 'b
  */
 async function saldoDepois(userId: string, acoes: Acao[] | null): Promise<string> {
   try {
+    // Na configuração, antes de dizer o saldo, a conta está em 0: "Saldo -R$ 18, ficou negativo" assustava quem acabou de chegar (provocação do cadastro, 2026-12-09).
+    const cfg = await configAtiva(userId)
+    if (cfg && ['ramo', 'ocupacao', 'banco', 'banco_confirma', 'saldo'].includes(cfg.etapa)) return ''
     const b = await carregarBase(userId)
     const ids = acoes
       ? acoes.filter((a) => MEXE_NO_SALDO.has(a.tipo_acao) || (a.tipo_acao === 'parcelado' && a.noCartao)).flatMap((a) => [a.carteira_id, a.carteira_destino_id])
