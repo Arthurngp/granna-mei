@@ -2510,6 +2510,96 @@ body:has(.tabbar) #trk-consent {
     transition-duration: 0.01ms !important;
   }
 }
+/* ---------- Responsivo para celular, iPad e app ---------- */
+:root {
+  --sal: env(safe-area-inset-left, 0px);
+  --sar: env(safe-area-inset-right, 0px);
+}
+@media (max-width: 959px) {
+  /* iPhone deitado: o notch fica na lateral. E Lançar/cookies sobem 66px acima da barra: a última linha da página precisa passar deles. */
+  .conteudo {
+    padding-left: calc(16px + var(--sal));
+    padding-right: calc(16px + var(--sar));
+    padding-bottom: calc(var(--tab-h) + var(--sab) + 84px);
+  }
+  .tabbar {
+    padding-left: var(--sal);
+    padding-right: var(--sar);
+  }
+  .fab {
+    right: calc(16px + var(--sar));
+  }
+  body:has(.tabbar) #trk-consent {
+    left: var(--sal);
+  }
+}
+@media (min-width: 960px) {
+  /* O botão de cookies ocupa os últimos 60px do canto: a última linha (ex.: Sair) passa dele. */
+  .conteudo {
+    padding-bottom: 84px;
+  }
+}
+/* Folha aberta cobre a página: o botão de cookies não fica por cima dela. */
+body:has(.folha-fundo) #trk-consent {
+  display: none;
+}
+
+/* Valor em dinheiro nunca sai com reticências: a fonte encolhe com o cartão (16cqi cabe até R$ 99.999,99). */
+.trio > div,
+.heroi-duo > div {
+  container-type: inline-size;
+}
+.trio b {
+  text-overflow: clip;
+  font-size: min(15px, 16cqi);
+}
+.heroi-duo .v {
+  text-overflow: clip;
+  font-size: min(17px, 16cqi);
+}
+@media (max-width: 400px) {
+  .trio > div {
+    padding: 10px 8px;
+  }
+}
+@media (max-width: 359px) {
+  .tabbar a {
+    font-size: 9.5px;
+    letter-spacing: -0.02em;
+  }
+}
+
+/* Dedo (celular e iPad, inclusive deitado com o menu lateral): alvo de toque de 44px e campo com 16px (abaixo disso o iPhone dá zoom). */
+@media (pointer: coarse) {
+  .icone-btn,
+  .mesnav button,
+  .avatar {
+    width: 44px;
+    height: 44px;
+  }
+  .seg button,
+  .ficha,
+  .btn-p,
+  button.card-cab,
+  .rosca li button,
+  .linha .meio {
+    min-height: 44px;
+  }
+  select.entrada {
+    min-height: 44px !important;
+    font-size: 16px !important;
+  }
+  .card-cab .lnk {
+    padding: 12px 0;
+    margin: -12px 0;
+  }
+  .assinatura-amp a {
+    display: inline-block;
+    padding: 14px 0;
+    margin: -14px 0;
+  }
+}
+
 @media print {
   .tabbar,
   .lateral,
