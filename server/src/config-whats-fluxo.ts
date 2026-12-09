@@ -354,6 +354,9 @@ export async function responder(userId: string, e: EstadoConfig, texto: string):
     await gravar(userId, { ...e, etapa: 'fim', em: agoraIso(), voltas: 0, pausadaEm: e.etapa })
     return { tratou: true, resposta: 'Tranquilo, paro por aqui. Quando quiser terminar, me manda CONFIGURAR. Enquanto isso, pode me mandar o que entrou ou saiu que eu anoto.' }
   }
+  // "pra que você quer saber isso?": a IA da ajuda respondia um parágrafo e sugeria lançamento (provocação, 2026-12-09). Curto e a pergunta volta.
+  if (e.etapa !== 'fixas' && e.etapa !== 'novo' && /\b(pra que|para que|por que|pq|porque) (voce |vc )?(quer|precisa|ta perguntando|pergunta)\w* (saber|isso)|\b(e )?seguro (isso|passar)\b/.test(norm(t)))
+    return { tratou: true, resposta: juntar('É pra eu separar o dinheiro de cada lugar e te mostrar quanto você tem de verdade. Não acesso sua conta, só anoto o que você me contar. Se preferir não dizer, manda PULAR.', await perguntaViva(userId, e)) }
   switch (e.etapa) {
     case 'ramo': {
       if (pulou) return { tratou: true, resposta: await irPara(userId, e, 'banco') }

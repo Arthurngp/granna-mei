@@ -856,4 +856,13 @@ await caso('RODADA IA: "pix" no banco pergunta qual app; "sim" em "tem outro car
   assert.doesNotMatch(r, /Usa cartão de crédito/, r)
 })
 
+await caso('RODADA IA: "pra que você quer saber isso?" no meio do cadastro: resposta curta e a pergunta volta', async () => {
+  semearNova()
+  await confirmar()
+  await fala('beleza')
+  const r = await fala('pra que você quer saber isso?')
+  assert.match(r, /^É pra eu separar o dinheiro.*\n\nE o dinheiro do trabalho cai em qual banco\?$/s, r)
+  assert.equal(estado()?.etapa, 'banco')
+})
+
 fim()
