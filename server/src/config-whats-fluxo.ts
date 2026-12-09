@@ -357,7 +357,7 @@ export async function responder(userId: string, e: EstadoConfig, texto: string):
     return { tratou: true, resposta: 'Tranquilo, paro por aqui. Quando quiser terminar, me manda CONFIGURAR. Enquanto isso, pode me mandar o que entrou ou saiu que eu anoto.' }
   }
   // "pra que você quer saber isso?": a IA da ajuda respondia um parágrafo e sugeria lançamento (provocação, 2026-12-09). Curto e a pergunta volta.
-  if (e.etapa !== 'fixas' && e.etapa !== 'novo' && /\b(pra que|para que|por que|pq|porque) (voce |vc )?(quer|precisa|ta perguntando|pergunta)\w* (saber|isso)|\b(e )?seguro (isso|passar)\b/.test(norm(t)))
+  if (e.etapa !== 'fixas' && e.etapa !== 'novo' && /\b(pra que|para que|por que|pq|porque) (voce |vc )?(quer|precisa|ta perguntando|pergunta)\w* (saber|isso)|\b(e )?seguro (isso|passar)\b|\b(isso )?e seguro\b/.test(norm(t)))
     return { tratou: true, resposta: juntar('É pra eu separar o dinheiro de cada lugar e te mostrar quanto você tem de verdade. Não acesso sua conta, só anoto o que você me contar. Se preferir não dizer, manda PULAR.', await perguntaViva(userId, e)) }
   switch (e.etapa) {
     case 'ramo': {
@@ -441,7 +441,15 @@ export async function responder(userId: string, e: EstadoConfig, texto: string):
         if (e.etapa === 'reserva' && /caixinha|poupanca|investimento|reserva/.test(norm(t))) return { tratou: true, resposta: 'É o dinheiro que fica guardado separado da conta do dia a dia: a caixinha do Nubank, uma poupança, um CDB. Você tem algum? Se não tem, é só dizer não.' }
         return NAO_TRATOU
       }
-      // Conta ou cartão com dia ("luz 120 dia 15", "nubank vence dia 8") não é saldo nem caixinha: vai para a conversa normal.
+      // Cartão dito fora de hora ("só o do nubank, vence dia 8" na pergunta da caixinha): anota já, e a pergunta do cartão depois vira "tem outro?".
+      const fora = /venc|fatura|cart(ao|oes)/.test(norm(t)) && !pareceLancamento(t) ? lerCartao(t) : null
+      if (fora?.banco && fora.dia && (e.cartoes ?? 0) < MAX_CARTOES) {
+        const nome = await porCartao(userId, fora.banco, fora.dia)
+        const novo = { ...e, em: agoraIso(), voltas: 0, cartoes: (e.cartoes ?? 0) + 1 }
+        await gravar(userId, novo)
+        return { tratou: true, resposta: juntar(`Anotei o ${nome}, com a fatura vencendo todo dia ${fora.dia}.`, await perguntaViva(userId, novo)) }
+      }
+      // Conta com dia ("luz 120 dia 15") não é saldo nem caixinha: vai para a conversa normal.
       if (DIA_DE_CONTA.test(norm(t)) && e.etapa !== 'banco' && e.etapa !== 'mais_banco') return NAO_TRATOU
       if (ehSim(t)) {
         if (e.etapa === 'especie') return { tratou: true, resposta: await registrarContas(userId, e, [{ tipo: 'dinheiro', nome: 'Dinheiro', saldo: null }]) }
