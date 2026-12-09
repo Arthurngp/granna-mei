@@ -31,7 +31,7 @@ import { foraDoDisponivel } from './cartao.ts'
 import { confirma, ERROU, MSG, reacaoPara } from './voz.ts'
 import { carteiraDoBanco, textoSaldoLido } from './print-banco.ts'
 import { configAtiva, corrigirSaldoImportado, depoisDaMensagem, iniciar as iniciarConfig, responder as responderConfig, responderPrintSaldo, retomar as retomarConfig, veioPeloWhats } from './config-whats-fluxo.ts'
-import { ehConfigurar } from './config-whats.ts'
+import { ehConfigurar, respostaClaraDaConfig } from './config-whats.ts'
 import type { EstadoConfig } from './config-whats.ts'
 import { comNova, depois as depoisDaFila, valorSoltoDuvidoso, type ItemFila } from './fila.ts'
 import { acaoComValorAlto, doisValoresComOu } from './valor-confirmar.ts'
@@ -705,6 +705,14 @@ async function conversar(cliente: { id: string; nome: string; negocio?: string }
     }
   }
 
+  // Cadastro em andamento e a resposta é clara para ELE ("nubank", "400"), não para a pergunta de lançamento aberta: antes "nubank" virava "não sei
+  // te ajudar" e "400" virava "400 de quê?" (caça a erros, 2026-12-09). A pergunta aberta continua esperando e é lembrada.
+  if (saida.config && pend?.tipo === 'pergunta' && fresco && !documento && !anexo && !baixaDoGancho && respostaClaraDaConfig(saida.config.etapa, texto, !!pend.opcoes?.length)) {
+    const rc = await responderConfig(cliente.id, saida.config, texto)
+    if (rc.uso) soma(rc.uso)
+    if (rc.tratou) return { status: 'ok', resposta: pend.pergunta ? `${rc.resposta}\n\nE ficou esse aqui esperando:\n${pend.pergunta}` : rc.resposta, efeitos: {}, intencao: 'config', texto, tokens }
+  }
+
   // Resposta à pergunta da configuração pela conversa (config-whats.ts). Só quando não há pergunta própria em aberto: ela vem primeiro.
   if (saida.config && !documento && !anexo && !(pend?.tipo && fresco) && !baixaDoGancho) {
     const rc = await responderConfig(cliente.id, saida.config, texto)
@@ -895,7 +903,8 @@ async function conversar(cliente: { id: string; nome: string; negocio?: string }
   // Foto ou PDF novo nunca é a resposta da pergunta em aberto: é outro registro (rajada de comprovantes). A pergunta vai para a fila.
   // "desfaz", "apaga", "esquece" com um registro esperando resposta: larga ESSE registro, sem anotar. Antes, numa pergunta sem opções, a frase virava
   // a resposta: "desfaz o primeiro" escolheu "1. Nubank" e ANOTOU o café (teste do Arthur, 2026-12-08). A próxima da fila segue perguntada.
-  if (pend?.tipo === 'pergunta' && fresco && !!pend.texto && !documento && !anexo && largarPergunta(texto)) {
+  // "400" → "400 de quê? Entrou ou saiu?" → "não" virava ENTRADA de 400 (caça a erros, 2026-12-09): "não" a pergunta sem opções larga o registro.
+  if (pend?.tipo === 'pergunta' && fresco && !!pend.texto && !documento && !anexo && (largarPergunta(texto) || (!pend.opcoes?.length && /de quê\? Entrou ou saiu\?$|^Quanto (foi|entrou)/.test(pend.pergunta ?? '') && /^(nao|n|nada|nenhum|nao e nada)$/.test(texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[.!?]+/g, '').trim())))) {
     saida.consumiu = true
     const ult = await ultimaComEfeito(cliente.id)
     const outro = ult ? ` Se era para desfazer o que já anotei antes ("${textoParaMostrar(ult.texto)}"), manda DESFAZER de novo.` : ''
