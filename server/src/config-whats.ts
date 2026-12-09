@@ -40,6 +40,8 @@ export interface EstadoConfig {
   pendentes?: string[]
   /** Contas cujo saldo foi posto aqui (id → valor): extrato importado depois não soma em dobro. */
   saldoFixado?: Record<string, number>
+  /** Contas de todo mês já anotadas na configuração: depois da primeira, a pergunta inteira não volta. */
+  fixasFeitas?: number
   /** Quantos bancos e cartões já foram cadastrados aqui (teto contra laço). */
   bancos?: number
   cartoes?: number
@@ -131,8 +133,9 @@ export const MAIS_FIXA = 'Tem mais alguma conta de todo mês?'
 
 const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[.!,?;:]+/g, ' ').replace(/\s+/g, ' ').trim()
 
-export const ehPular = (t: string) => /^(pular|pula|pulo|depois|agora nao|nao quero|prefiro nao|deixa pra la|deixa)$/.test(norm(t))
-export const ehNao = (t: string) => /^(nao|n|nao uso|nao tenho|nenhum|nenhuma|so isso|nao obrigado|nao obrigada|nem)$/.test(norm(t))
+export const ehPular = (t: string) => /^(pular|pula|pulo|depois|agora nao|nao quero|prefiro nao|deixa pra la|deixa|nao sei|sei la|nao lembro)$/.test(norm(t))
+// "não tenho cartão" criava o "Cartão Nã Tenho" (provocação do cadastro, 2026-12-09): o NÃO aceita o objeto e o "não" de reforço no fim.
+export const ehNao = (t: string) => /^((nao|n|nem|nenhum|nenhuma)( (tenho|uso|tem|mais|outro|outra|outros|outras|nenhum|nenhuma|cartao|cartoes|conta|contas|banco|bancos|credito|de credito|obrigado|obrigada|nao))*|(e )?so (isso|esse|essa|esses|essas|ele|ela)( mesmo)?)$/.test(norm(t))
 export const ehSim = (t: string) => /^(sim|s|ss|pode|pode sim|quero|claro|isso|ok|beleza|bora|manda|guarda|pode guardar|sim pode|sim quero)$/.test(norm(t))
 export const ehPronto = (t: string) => /^(pronto|acabou|acabei|so isso|so|nao|n|nenhuma|nenhum|nada|terminei|fim|e isso|era isso|pronto obrigado|pronto obrigada)$/.test(norm(t))
 
@@ -244,10 +247,13 @@ export function sugerirBanco(texto: string): string | null {
  * ou nenhum. Número de dia ("dia 10") não conta.
  */
 export function valorNaFrase(texto: string): number | null {
+  // "uns 2k" virava R$ 2,00 e "tô no negativo 200" virava +200 (provocação do cadastro, 2026-12-09).
   const sem = texto.toLowerCase().replace(/\bdia\s+\d{1,2}\b/g, ' ')
+    .replace(/(\d+(?:[.,]\d{1,2})?)\s*(?:k|mil)\b/g, (_, n: string) => String(Math.round(Number(n.replace(',', '.')) * 1000)))
   const achados = [...sem.matchAll(/(?:r\$\s*)?(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:,\d{1,2})?)(?:\s*(?:reais|real|conto|contos))?/g)].map((m) => m[1])
   if (achados.length !== 1) return null
-  return lerValor(achados[0])
+  const v = lerValor(achados[0])
+  return v !== null && (/\b(negativo|devendo|no vermelho|estourad[oa])\b/.test(norm(sem)) || /(^|\s)-\s*(r\$\s*)?\d/.test(sem)) ? -v : v
 }
 
 /**

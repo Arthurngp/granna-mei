@@ -1269,6 +1269,9 @@ const MEXE_NO_SALDO = new Set(['lancamento', 'transferencia', 'pagar_fatura', 'b
  */
 async function saldoDepois(userId: string, acoes: Acao[] | null): Promise<string> {
   try {
+    // Na configuração, antes de dizer o saldo, a conta está em 0: "Saldo -R$ 18, ficou negativo" assustava quem acabou de chegar (provocação do cadastro, 2026-12-09).
+    const cfg = await configAtiva(userId)
+    if (cfg && ['ramo', 'ocupacao', 'banco', 'banco_confirma', 'saldo'].includes(cfg.etapa)) return ''
     const b = await carregarBase(userId)
     const ids = acoes
       ? acoes.filter((a) => MEXE_NO_SALDO.has(a.tipo_acao) || (a.tipo_acao === 'parcelado' && a.noCartao)).flatMap((a) => [a.carteira_id, a.carteira_destino_id])

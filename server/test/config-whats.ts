@@ -231,15 +231,16 @@ await caso('extrato importado depois do saldo, na mesma conta: o saldo de hoje c
   assert.match(s, /Tem mais alguma conta/, 'a configuração segue depois do extrato')
 })
 
-await caso('saldo não é posto em conta que já tem lançamento (o painel ajusta)', async () => {
+await caso('conta que já tem lançamento: o saldo dito é o de hoje (o inicial desconta o lançado)', async () => {
   semearNova()
   await confirmar()
   await fala('4')
   await fala('nubank')
   E.tabelas.lancamentos.push({ user_id: NOVA, id: 'l1', tipo: 'saida', valor: 10, carteira_id: 'banco', data: HOJE, descricao: 'x', pessoal: false })
   const r = await fala('500')
-  assert.match(r, /^No Nubank já tem lançamento, então não mexi no saldo\./)
-  assert.equal(Number(carteiras().find((c) => c.id === 'banco')!.saldo_inicial), 0)
+  assert.match(r, /^Anotei R\$ 500,00 no Nubank\./, r)
+  assert.equal(Number(carteiras().find((c) => c.id === 'banco')!.saldo_inicial), 510)
+  assert.equal(saldoDe('banco'), 500)
 })
 
 await caso('cartão sem o dia: pergunta o dia antes de gravar', async () => {
@@ -526,6 +527,124 @@ await caso('configuração abandonada há mais de 7 dias: para de perguntar', as
   const r = await fala('paguei 12 de pão')
   assert.doesNotMatch(r, /o que você faz/, r)
   assert.equal(estado()?.etapa, 'fim', JSON.stringify(perfil()))
+})
+
+/* ===================== provocação do cadastro (IA real, 2026-12-09) ===================== */
+
+await caso('PROVOCAÇÃO: "não tenho cartão" pula o cartão (antes criava o "Cartão Nã Tenho"); "é só isso" e "não uso não" também', async () => {
+  for (const f of ['não tenho cartão', 'não uso cartão', 'é só isso', 'só isso mesmo', 'não uso não', 'nenhum', 'não tenho mais nenhuma']) assert.equal(C.ehNao(f), true, f)
+  for (const f of ['nubank', 'não sei', 'nao lembro o dia', 'sim']) assert.equal(C.ehNao(f), false, f)
+  semearNova()
+  await confirmar()
+  await fala('beleza')
+  await fala('nubank')
+  await fala('1500')
+  await fala('não')
+  const r = await fala('não tenho cartão')
+  assert.doesNotMatch(r, /fatura do/, r)
+  assert.equal(carteiras().filter((c) => c.tipo === 'cartao').length, 0)
+  assert.equal(estado()?.etapa, 'das')
+})
+
+await caso('PROVOCAÇÃO: na pergunta do banco, "não" e "não sei" deixam "Conta do banco" e seguem (antes voltava a mesma pergunta)', async () => {
+  for (const resp of ['não', 'não sei']) {
+    semear()
+    semearNova()
+    await confirmar()
+    await fala('beleza')
+    const r = await fala(resp)
+    assert.match(r, /deixo como "Conta do banco"/, `${resp}: ${r}`)
+    assert.equal(estado()?.etapa, 'saldo', resp)
+  }
+})
+
+await caso('PROVOCAÇÃO: número solto em "mais alguma conta?" não vira dinheiro (antes "2" = R$ 2,00 em dinheiro)', async () => {
+  semearNova()
+  await confirmar()
+  await fala('beleza')
+  await fala('nubank')
+  await fala('1500')
+  const r = await fala('2')
+  assert.match(r, /Não entendi esse número/, r)
+  assert.equal(carteiras().filter((c) => c.tipo === 'dinheiro').length, 0)
+})
+
+await caso('PROVOCAÇÃO: gasto no meio da configuração e depois "tenho 1000": o saldo de hoje fica 1000 (antes descartava e ficava -18)', async () => {
+  semearNova()
+  await confirmar()
+  await fala('beleza')
+  ia.regras = [[/marmita/, acoes(acao({ valor: 18, descricao: 'Marmita', meio: null, carteira_id: null, categoria_id: null }))]]
+  await fala('gastei 18 de marmita')
+  assert.equal(lancs().length, 1)
+  await fala('nubank')
+  const r = await fala('tenho 1000')
+  assert.match(r, /Anotei R\$ 1\.000,00 no Nubank/, r)
+  assert.equal(saldoDe('banco'), 1000)
+})
+
+await caso('PROVOCAÇÃO 2: "uns 2k" é 2.000 (antes R$ 2,00); "tô no negativo 200" é -200 (antes +200)', async () => {
+  for (const [f, v] of [['uns 2k', 2000], ['2 mil', 2000], ['1,5k', 1500], ['tenho 1000', 1000], ['tô no negativo 200', -200], ['-150', -150], ['devendo 80 reais', -80], ['nubank dia 10', null]] as const) assert.equal(C.valorNaFrase(f), v, f)
+  semearNova()
+  await confirmar()
+  await fala('beleza')
+  await fala('inter')
+  const r = await fala('uns 2k')
+  assert.match(r, /Anotei R\$ 2\.000,00 no Inter/, r)
+  semear()
+  semearNova()
+  await confirmar()
+  await fala('beleza')
+  await fala('caixa')
+  const n = await fala('tô no negativo 200')
+  assert.match(n, /Anotei -R\$ 200,00 na Caixa/, n)
+  assert.equal(saldoDe('banco'), -200)
+})
+
+await caso('PROVOCAÇÃO 2: "é só isso" e "não tenho" fecham as contas de todo mês (antes caíam na conversa e a pergunta voltava)', async () => {
+  for (const resp of ['é só isso', 'não tenho']) {
+    semear()
+    semearNova()
+    await confirmar()
+    for (const t of ['pular', 'pular', 'pular', 'pular', 'pular', 'pular']) await fala(t)
+    assert.equal(estado()?.etapa, 'fixas', resp)
+    await fala(resp)
+    assert.equal(estado()?.etapa ?? 'fim', 'fim', resp)
+  }
+})
+
+await caso('PROVOCAÇÃO 2: gasto antes de dizer o saldo não mostra "Saldo -R$ 18" nem "ficou negativo"', async () => {
+  semearNova()
+  await confirmar()
+  await fala('beleza')
+  ia.regras = [[/marmita/, acoes(acao({ valor: 18, descricao: 'Marmita', meio: null, carteira_id: null, categoria_id: null }))]]
+  const r = await fala('gastei 18 de marmita')
+  assert.match(r, /saiu R\$ 18,00/, r)
+  assert.doesNotMatch(r, /Saldo|negativ/, r)
+})
+
+await caso('CASO REAL (Rodrigo, 2026-12-09): mandou aluguel e depois outra coisa: encerra, sem repetir "quais contas chegam todo mês?"', async () => {
+  semearNova()
+  await confirmar()
+  for (const t of ['pular', 'pular', 'pular', 'pular', 'pular', 'pular']) await fala(t)
+  assert.equal(estado()?.etapa, 'fixas')
+  ia.regras = [
+    [/aluguel/i, acoes(acao({ tipo_acao: 'recorrente', valor: 750, descricao: 'Aluguel', categoria_id: 'aluguel', dia_do_mes: 10, meio: null }))],
+    [/paguei/i, { ...SEM_ACAO, intencao: 'pergunta', pergunta: 'o que paguei este mês?' }],
+  ]
+  assert.match(await fala('Aluguel 750 dia 10'), /Tem mais alguma conta de todo mês\?$/)
+  const r = await fala('Sim já paguei')
+  assert.doesNotMatch(r, /quais contas chegam todo mês/, r)
+  assert.match(r, /tá tudo configurado/, r)
+  assert.equal(estado()?.etapa ?? 'fim', 'fim')
+  assert.doesNotMatch(await fala('Já cadastrei porque está perguntando novamente'), /quais contas chegam todo mês/)
+})
+
+await caso('contas de todo mês: "sim" pede a conta em vez de cair na conversa', async () => {
+  semearNova()
+  await confirmar()
+  for (const t of ['pular', 'pular', 'pular', 'pular', 'pular', 'pular']) await fala(t)
+  assert.match(await fala('sim'), /uma por vez/)
+  assert.equal(estado()?.etapa, 'fixas')
 })
 
 fim()
