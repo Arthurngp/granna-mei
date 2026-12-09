@@ -17,7 +17,10 @@ export function verboSozinho(texto: string): string | null {
 }
 
 /** Reclamação curta sem dizer o quê ("tá errado isso", "isso não funciona"): antes virava saudação ("Tô por aqui"). */
-export function reclamacao(texto: string): 'errado' | 'nao_funciona' | null {
+export function reclamacao(texto: string): 'errado' | 'nao_funciona' | 'repetiu' | null {
+  // "Já cadastrei, por que está perguntando novamente?" (Rodrigo, 2026-12-09) caía em "Isso aí eu não sei te ajudar".
+  // Sem número: "já mandei 50 pro fornecedor" é lançamento, não queixa.
+  if (!/\d/.test(texto) && /\b(perguntando|pergunta|perguntou|repetindo|repete) (de novo|novamente|outra vez|toda hora)|\bja (falei|cadastrei|mandei|respondi|disse|coloquei|passei)\b/.test(norm(texto))) return 'repetiu'
   const t = norm(texto).replace(/\b(isso|isto|ai|aqui|ae|tudo|ne|mano|cara|pô|po)\b/g, ' ').replace(/\s+/g, ' ').trim()
   if (/^(ta|esta|tá|ficou|saiu|veio)? ?(errad[oa]|erro)$|^(voce|vc|tu) (errou|anotou errado)$|^errou$|^anotou errado$/.test(t)) return 'errado'
   if (/^(nao|n) (ta |esta )?(funciona|funcionando|deu certo|presta)$|^(bugou|travou|ta bugado|deu erro|nada funciona)$/.test(t)) return 'nao_funciona'

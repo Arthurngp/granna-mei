@@ -42,6 +42,8 @@ export interface EstadoConfig {
   saldoFixado?: Record<string, number>
   /** Contas de todo mês já anotadas na configuração: depois da primeira, a pergunta inteira não volta. */
   fixasFeitas?: number
+  /** Pediu para parar ("não quero configurar agora"): a etapa onde parou, para o CONFIGURAR retomar dali. */
+  pausadaEm?: Etapa
   /** Quantos bancos e cartões já foram cadastrados aqui (teto contra laço). */
   bancos?: number
   cartoes?: number
@@ -131,8 +133,12 @@ export const MAIS_FIXA = 'Tem mais alguma conta de todo mês?'
 
 /* ---------------- leitura das respostas (por código) ---------------- */
 
-const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[.!,?;:]+/g, ' ').replace(/\s+/g, ' ').trim()
+export const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[.!,?;:]+/g, ' ').replace(/\s+/g, ' ').trim()
 
+/** "não quero configurar agora", "depois eu vejo isso", "tô sem tempo": para a configuração inteira, não só a pergunta. */
+export const ehAdiar = (t: string) => /\b(nao quero (configurar|cadastrar|responder|fazer isso|fazer agora)|(configur|cadastr|termin)\w* (depois|mais tarde|outra hora|outro dia)|depois eu (vejo|configuro|faco|termino|respondo|continuo)|(to|estou|tou) sem tempo|agora nao (da|posso|consigo))\b/.test(norm(t))
+/** Pedido para (re)abrir a configuração pela conversa: CONFIGURAR, /ajustes, /configurações. */
+export const ehConfigurar = (t: string) => /^\/?(configurar|configuracao|configuracoes|ajustes|ajustar|terminar (a )?configuracao|terminar (o )?cadastro)$/.test(norm(t.replace(/^\//, '')))
 export const ehPular = (t: string) => /^(pular|pula|pulo|depois|agora nao|nao quero|prefiro nao|deixa pra la|deixa|nao sei|sei la|nao lembro)$/.test(norm(t))
 // "não tenho cartão" criava o "Cartão Nã Tenho" (provocação do cadastro, 2026-12-09): o NÃO aceita o objeto e o "não" de reforço no fim.
 export const ehNao = (t: string) => /^((nao|n|nem|nenhum|nenhuma)( (tenho|uso|tem|mais|outro|outra|outros|outras|nenhum|nenhuma|cartao|cartoes|conta|contas|banco|bancos|credito|de credito|obrigado|obrigada|nao))*|(e )?so (isso|esse|essa|esses|essas|ele|ela)( mesmo)?)$/.test(norm(t))

@@ -647,4 +647,89 @@ await caso('contas de todo mês: "sim" pede a conta em vez de cair na conversa',
   assert.equal(estado()?.etapa, 'fixas')
 })
 
+/* ===================== rodada 3 da provocação (2026-12-09) ===================== */
+
+await caso('R3: profissão + banco + saldo na mesma frase não são perguntados de novo; "caixa de som" não é banco', async () => {
+  assert.deepEqual(F.contasNaFrase('trabalho com caixa de som'), [])
+  assert.deepEqual(F.contasNaFrase('uso o itaú e o bradesco').map((c) => c.nome), ['Itaú', 'Bradesco'])
+  semearNova()
+  await confirmar()
+  ia.regrasConfig = [[/cabeleireira/, { eh_resposta: true, ramo: 'beleza', ocupacao: 'cabeleireira' }]]
+  const r = await fala('sou cabeleireira, uso o nubank, tenho uns 2 mil lá')
+  assert.match(r, /Anotei R\$ 2\.000,00 no Nubank/, r)
+  assert.doesNotMatch(r, /cai em qual banco/, r)
+  assert.equal(carteira('Nubank')?.saldo_inicial, 2000)
+  assert.equal(estado()?.etapa, 'mais_banco')
+})
+
+await caso('R3: "uns 600" na pergunta do banco guarda o valor e pergunta o banco; o banco dito depois fica com 600', async () => {
+  semearNova()
+  await confirmar()
+  await fala('beleza')
+  const r = await fala('uns 600')
+  assert.match(r, /R\$ 600,00\. E esse dinheiro tá em qual banco\?/, r)
+  const r2 = await fala('nubank')
+  assert.match(r2, /Anotei R\$ 600,00 no Nubank/, r2)
+  assert.equal(carteira('Nubank')?.saldo_inicial, 600)
+})
+
+await caso('R3: "não" e "é só isso" na pergunta do saldo deixam em zero e seguem (antes "não sei te ajudar")', async () => {
+  for (const resp of ['não', 'é só isso', 'pronto']) {
+    semear()
+    semearNova()
+    await confirmar()
+    await fala('beleza')
+    await fala('nubank')
+    const r = await fala(resp)
+    assert.match(r, /deixo em zero/, `${resp}: ${r}`)
+    assert.equal(estado()?.etapa, 'mais_banco', resp)
+  }
+})
+
+await caso('R3: dois cartões na mesma frase viram dois cartões (antes o segundo sumia)', async () => {
+  semearNova()
+  await confirmar()
+  for (const t of ['pular', 'pular', 'pular', 'pular']) await fala(t)
+  assert.equal(estado()?.etapa, 'cartao')
+  const r = await fala('sim, nubank dia 10 e itaú dia 5')
+  assert.match(r, /Cartão Nubank \(dia 10\) e Cartão Itaú \(dia 5\)/, r)
+  assert.deepEqual(carteiras().filter((c) => c.tipo === 'cartao').map((c) => [c.nome, c.vencimento]), [['Cartão Nubank', 10], ['Cartão Itaú', 5]])
+})
+
+await caso('R3: "não quero configurar agora" para tudo; gasto funciona sem a pergunta voltar; CONFIGURAR retoma de onde parou', async () => {
+  for (const f of ['não quero configurar agora', 'depois eu vejo isso', 'tô sem tempo']) assert.equal(C.ehAdiar(f), true, f)
+  for (const f of ['depois', 'nubank', 'não']) assert.equal(C.ehAdiar(f), false, f)
+  for (const f of ['CONFIGURAR', '/ajustes', 'configurações', 'terminar cadastro']) assert.equal(C.ehConfigurar(f), true, f)
+  semearNova()
+  await confirmar()
+  await fala('beleza')
+  const r = await fala('não quero configurar agora')
+  assert.match(r, /paro por aqui.*CONFIGURAR/s, r)
+  ia.regras = [[/uber/, acoes(acao({ valor: 30, descricao: 'Uber', meio: null, carteira_id: null, categoria_id: null }))]]
+  const g = await fala('gastei 30 de uber')
+  assert.doesNotMatch(g, /qual banco/, g)
+  const v = await fala('CONFIGURAR')
+  assert.match(v, /^Bora!\n\nE o dinheiro do trabalho cai em qual banco\?/, v)
+  assert.equal(estado()?.etapa, 'banco')
+})
+
+await caso('R3: "ok" logo depois da pergunta não fica em silêncio: a pergunta volta', async () => {
+  semearNova()
+  await confirmar()
+  const r = await fala('ok')
+  assert.match(r, /trabalha com o quê/, r)
+})
+
+await caso('R3: "por que está perguntando novamente?" recebe desculpa, não "não sei te ajudar"; "já mandei 50" segue sendo lançamento', async () => {
+  const { reclamacao } = await import('../src/atalhos.ts')
+  assert.equal(reclamacao('Já cadastrei porque está perguntando novamente'), 'repetiu')
+  assert.equal(reclamacao('Já falei cacete por que pergunta de novo ?'), 'repetiu')
+  assert.equal(reclamacao('já mandei 50 pro fornecedor'), null)
+  semearNova()
+  await confirmar()
+  for (const t of ['pular', 'pular', 'pular', 'pular', 'pular', 'pular', 'pronto']) await fala(t)
+  const r = await fala('Já cadastrei porque está perguntando novamente')
+  assert.match(r, /Desculpa a repetição/, r)
+})
+
 fim()
