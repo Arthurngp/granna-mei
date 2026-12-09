@@ -27,8 +27,10 @@ export interface EstadoConfig {
   em: string
   /** Quantas vezes a pergunta desta etapa já voltou depois de ignorada. */
   voltas?: number
-  /** Etapa saldo: de qual conta é o saldo que está sendo pedido. */
+  /** Etapa saldo: de qual conta é o saldo que está sendo pedido. Etapa novo com ajuste 'saldo': a conta que vai ter o saldo acertado. */
   carteira?: string
+  /** Etapa novo (CONFIGURAR): esperando a conta (e o valor) para acertar o saldo ou trocar a principal. */
+  ajuste?: 'principal' | 'saldo'
   /** Etapa cartao_dia: o nome do cartão que falta o dia. */
   cartao?: string
   /** Etapa banco_confirma: o nome de banco que não é conhecido, esperando a confirmação, e de qual etapa ele veio. */
@@ -132,7 +134,7 @@ export function pergunta(e: EstadoConfig, nomeConta?: string): string {
     case 'banco_confirma': return e.sugestao ? `Você quis dizer ${e.bancoNome}?` : `${e.bancoNome ?? 'Esse'} é o nome do seu banco, né?`
     case 'das': return `Quer que eu te lembre do DAS do MEI (${real(DAS.valor)}) todo dia ${DAS.dia}?`
     case 'fixas': return 'Última coisa: quais contas chegam todo mês? Me manda uma por vez, tipo "aluguel 900 dia 10". Quando acabar, me fala que é só isso.'
-    case 'novo': return 'O que tem de novo pra configurar? Uma conta de banco, caixinha ou investimento, dinheiro em casa, cartão de crédito ou conta de todo mês?'
+    case 'novo': return 'O que tem de novo pra configurar? Uma conta de banco, caixinha ou investimento, dinheiro em casa, cartão de crédito, conta de todo mês, ou acertar o saldo de uma conta e trocar a conta principal?'
     case 'fim': return ''
   }
 }

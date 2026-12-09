@@ -162,6 +162,17 @@ await caso('cadastro pelo WhatsApp sem categorias: o código começa a configura
   }
 })
 
+await caso('a lista do simulador mostra as contas com o saldo de hoje e qual é a principal', async () => {
+  contaSim('00000000-0000-4000-8000-000000000004', '0000000004', true)
+  E.tabelas.carteiras.push({ user_id: '00000000-0000-4000-8000-000000000004', id: 'b1', nome: 'Nubank', tipo: 'banco', saldo_inicial: 400, padrao: true })
+  E.tabelas.carteiras.push({ user_id: '00000000-0000-4000-8000-000000000004', id: 'b2', nome: 'Inter', tipo: 'banco', saldo_inicial: 0, padrao: false })
+  E.tabelas.lancamentos.push({ id: 's1', user_id: '00000000-0000-4000-8000-000000000004', tipo: 'saida', valor: 30, carteira_id: 'b1', carteira_destino_id: null, data: '2026-01-01' })
+  E.tabelas.lancamentos.push({ id: 's2', user_id: '00000000-0000-4000-8000-000000000004', tipo: 'transferencia', valor: 50, carteira_id: 'b1', carteira_destino_id: 'b2', data: '2026-01-02' })
+  const r = await rotaSimulador('GET', '/admin/simulador', new URLSearchParams(), async () => '', 'admin-1', null)
+  const slot = (r?.json as { numeros: { numero: string; conta: { contas: unknown[] } | null }[] }).numeros.find((x) => x.numero === '5500900000004')!
+  assert.deepEqual(slot.conta?.contas, [{ nome: 'Inter', tipo: 'banco', principal: false, saldo: 50 }, { nome: 'Nubank', tipo: 'banco', principal: true, saldo: 320 }])
+})
+
 await caso('a rota recusa número que não é do simulador, antes de mexer em qualquer coisa', async () => {
   let recebeu = 0
   const receber = (async () => {

@@ -66,7 +66,7 @@ const PERGUNTA_DA_ETAPA: Partial<Record<Etapa, string>> = {
   mais_banco: 'Tem mais alguma conta de banco ou carteira digital?',
   reserva: 'Tem caixinha, poupança ou investimento? Onde e quanto?',
   especie: 'Guarda dinheiro vivo em casa ou na carteira? Quanto?',
-  novo: 'O que tem de novo pra configurar: conta de banco, caixinha ou investimento, dinheiro em casa, cartão ou conta de todo mês?',
+  novo: 'O que tem de novo pra configurar: conta de banco, caixinha ou investimento, dinheiro em casa, cartão, conta de todo mês, acertar o saldo de uma conta ou trocar a conta principal?',
   saldo: 'Quanto tem nessa conta hoje?',
   cartao: 'Usa cartão de crédito? De qual banco e que dia vence a fatura?',
   cartao_dia: 'Que dia vence a fatura do cartão?',

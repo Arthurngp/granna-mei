@@ -150,15 +150,18 @@ async function porBanco(userId: string, nome: string, tipo: TipoCarteira): Promi
 /** Põe o saldo de hoje numa conta, se ela ainda não tem lançamento. Devolve se pôs. */
 /** "Tenho 1000" é o saldo de HOJE: o inicial desconta o que já foi lançado na conta. Antes, com um lançamento feito no meio da configuração,
  * o saldo dito era descartado ("já tem lançamento, não mexi") e a conta ficava negativa (provocação do cadastro, 2026-12-09). */
-async function porSaldo(userId: string, carteira: string, valor: number): Promise<void> {
-  const [a, b] = await Promise.all([
+/** Põe o saldo de HOJE da conta (o mesmo cálculo do "quanto tenho": saldo inicial + todos os lançamentos). Devolve o saldo de antes. */
+async function porSaldo(userId: string, carteira: string, valor: number): Promise<number> {
+  const [a, b, c] = await Promise.all([
     sb.from('lancamentos').select('tipo,valor,carteira_id,carteira_destino_id').eq('user_id', userId).eq('carteira_id', carteira),
     sb.from('lancamentos').select('tipo,valor,carteira_id,carteira_destino_id').eq('user_id', userId).eq('carteira_destino_id', carteira),
+    sb.from('carteiras').select('saldo_inicial').eq('user_id', userId).eq('id', carteira).maybeSingle(),
   ])
-  falhou(a.error ?? b.error, 'config: lançamentos da conta')
+  falhou(a.error ?? b.error ?? c.error, 'config: lançamentos da conta')
   const movs = [...(a.data ?? []), ...(b.data ?? [])].map((l) => ({ tipo: l.tipo as string, valor: Number(l.valor), carteiraId: l.carteira_id as string, carteiraDestinoId: (l.carteira_destino_id as string | null) ?? undefined }))
   const efeito = saldosDas([{ id: carteira, saldoInicial: 0 }], movs)[carteira] ?? 0
   falhou((await sb.from('carteiras').update({ saldo_inicial: centavosDe(valor - efeito) }).eq('user_id', userId).eq('id', carteira)).error, 'config: saldo')
+  return centavosDe(Number((c.data as { saldo_inicial?: number } | null)?.saldo_inicial ?? 0) + efeito)
 }
 
 const real = (n: number) => (n < 0 ? '-' : '') + 'R$ ' + Math.abs(n).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -189,6 +192,12 @@ async function irPara(userId: string, e: EstadoConfig, etapa: Etapa, extra: Part
 
 /** A pergunta da etapa, olhando o que já existe: quem já disse uma caixinha ouve "Além da Caixinha Nubank, tem outra?", não a pergunta crua de novo. */
 async function perguntaViva(userId: string, e: EstadoConfig, nomeConta?: string): Promise<string> {
+  if (e.etapa === 'novo' && e.ajuste) {
+    const cs = (await bancosDe(userId)).filter((c) => c.tipo !== 'cartao')
+    if (e.ajuste === 'principal') return `Qual conta vira a principal? Você tem: ${emLista(cs.filter((c) => c.tipo === 'banco' || c.tipo === 'dinheiro'))}.`
+    const c = cs.find((x) => x.id === e.carteira)
+    return c ? `Quanto tem ${naConta(c.nome)} hoje?` : `De qual conta é o saldo? Você tem: ${emLista(cs)}.`
+  }
   // Já anotou um cartão: repetir "Usa cartão de crédito?" soa como se tivesse esquecido (provocação, 2026-12-09).
   if (e.etapa === 'cartao' && e.cartoes) return 'Tem outro cartão? Se tem, me diz o banco e o dia que vence a fatura.'
   if (e.etapa === 'reserva') {
@@ -196,6 +205,68 @@ async function perguntaViva(userId: string, e: EstadoConfig, nomeConta?: string)
     if (rs.length) return `Além ${rs.length === 1 ? naConta(rs[0].nome).replace(/^na /, 'da ').replace(/^no /, 'do ') : 'dessas'}, tem outra caixinha, poupança ou investimento?`
   }
   return pergunta(e, nomeConta)
+}
+
+type ContaSimples = { id: string; nome: string; tipo: string; padrao: boolean }
+const emLista = (cs: ContaSimples[]) => cs.map((c) => c.nome).join(', ').replace(/, ([^,]*)$/, ' e $1')
+/** "o Nubank", "a Caixinha Nubank", "o dinheiro". */
+const artigo = (nome: string) => (/^dinheiro$/i.test(nome.trim()) ? 'o dinheiro' : naConta(nome).slice(1))
+const SEM_AJUSTE: Partial<EstadoConfig> = { ajuste: undefined, carteira: undefined, saldoDito: undefined }
+const encerrar = (userId: string, e: EstadoConfig) => gravar(userId, { ...e, ...SEM_AJUSTE, etapa: 'fim', em: agoraIso(), avulso: undefined })
+
+/** A conta que a pessoa citou, entre as que já existem ("o inter", "a caixinha", "dinheiro"). Nunca cria conta; ambígua ou desconhecida é null. */
+function contaCitada(cs: ContaSimples[], texto: string): ContaSimples | null {
+  const n = norm(texto)
+  if (/\b(dinheiro|especie|em casa|dinheiro vivo)\b/.test(n)) {
+    const d = cs.find((c) => c.tipo === 'dinheiro')
+    if (d) return d
+  }
+  // "nubank" com Nubank e Caixinha Nubank: é o banco, a não ser que diga caixinha.
+  const reserva = /\b(caixinha|poupanca|investimento|reserva|cofrinho|cdb|tesouro)\b/.test(n)
+  const pool = cs.filter((c) => (reserva ? c.tipo === 'investimento' : c.tipo === 'banco' || c.tipo === 'dinheiro'))
+  const banco = nomeDoBanco(texto)
+  const achadas = banco ? pool.filter((c) => norm(c.nome).includes(norm(banco))) : pool.filter((c) => n.includes(norm(c.nome)))
+  if (achadas.length === 1) return achadas[0]
+  return !banco && reserva && pool.length === 1 ? pool[0] : null
+}
+
+/**
+ * CONFIGURAR "acertar o saldo" e "trocar a conta principal" pelo WhatsApp (pedido do Arthur, 2026-12-09). Fica na etapa novo, com `ajuste`,
+ * até ter a conta (e o valor). Apagar e renomear continuam no painel.
+ */
+async function ajustar(userId: string, e: EstadoConfig, t: string, seguindo = false): Promise<RespostaConfig> {
+  if (pareceLancamento(t)) return NAO_TRATOU
+  const todas = (await bancosDe(userId)).filter((c) => c.tipo !== 'cartao')
+  const naoAchou = nomeDoBanco(t) ? 'Não achei essa conta aqui. ' : ''
+  // Já perguntou e veio outra coisa ("bom dia"): vai para a conversa normal, e a pergunta volta no fim (no máximo 2 vezes, depois encerra).
+  if (seguindo && !naoAchou && !contaCitada(todas, t) && (e.ajuste === 'principal' || (valorNaFrase(t) === null && !ehZerado(t)))) return NAO_TRATOU
+  if (e.ajuste === 'principal') {
+    // Cartão e caixinha não servem de principal: o lançamento sem conta dita nunca cai neles (granninha.ts e interpretar.ts filtram o tipo).
+    const pool = todas.filter((c) => c.tipo === 'banco' || c.tipo === 'dinheiro')
+    const c = contaCitada(pool, t) ?? (pool.length === 1 ? pool[0] : null)
+    if (!c) {
+      const novo = { ...e, em: agoraIso() }
+      await gravar(userId, novo)
+      return { tratou: true, resposta: naoAchou + (await perguntaViva(userId, novo)) }
+    }
+    await encerrar(userId, e)
+    if (c.padrao) return { tratou: true, resposta: `${maiuscula(artigo(c.nome))} já é a sua conta principal.${pool.length === 1 ? ' Se abriu outra conta, manda /configurar e me fala o banco.' : ''}` }
+    falhou((await sb.from('carteiras').update({ padrao: false }).eq('user_id', userId).neq('id', c.id)).error, 'config: tirar principal')
+    falhou((await sb.from('carteiras').update({ padrao: true }).eq('user_id', userId).eq('id', c.id)).error, 'config: pôr principal')
+    return { tratou: true, resposta: `Pronto, ${artigo(c.nome)} agora é a sua conta principal. O que você me mandar sem dizer a conta cai ${naConta(c.nome)}.` }
+  }
+  // "c6" é banco, não valor: "saldo do c6 500" achava dois números.
+  const v = ehZerado(t) ? 0 : valorNaFrase(t.replace(/\bc6\b/gi, ' ')) ?? e.saldoDito ?? null
+  const c = contaCitada(todas, t) ?? todas.find((x) => x.id === e.carteira) ?? (todas.length === 1 ? todas[0] : null)
+  if (!c || v === null) {
+    const novo: EstadoConfig = { ...e, em: agoraIso(), carteira: c?.id, saldoDito: v ?? undefined }
+    await gravar(userId, novo)
+    return { tratou: true, resposta: (c ? '' : naoAchou) + (await perguntaViva(userId, novo)) }
+  }
+  const antes = await porSaldo(userId, c.id, v)
+  await encerrar(userId, e)
+  // O valor de antes vai junto: é o único caminho de volta (o DESFAZER não mexe no saldo da conta).
+  return { tratou: true, resposta: `Pronto, ${artigo(c.nome)} agora está com ${real(v)}. Antes eu tinha ${real(antes)} ${naConta(c.nome)}.` }
 }
 
 const blocoDe = (e: EstadoConfig): Bloco | null =>
@@ -407,16 +478,25 @@ export async function responder(userId: string, e: EstadoConfig, texto: string):
     }
     case 'novo': {
       // CONFIGURAR de quem já terminou: escolhe o que configurar; a resposta pode já trazer o dado ("caixinha do nubank 500").
-      if (pulou || ehNao(t) || ehPronto(t)) {
-        await gravar(userId, { ...e, etapa: 'fim', em: agoraIso(), avulso: undefined })
+      // "esquece", "deixa pra lá" (rodada com a IA real, 2026-12-09: caía em "não sei te ajudar").
+      if (pulou || ehNao(t) || ehPronto(t) || /^(esquece|esqueca|esquece isso|deixa|deixa pra la|deixa quieto|deixa isso|nao precisa( mais)?)$/.test(norm(t))) {
+        await encerrar(userId, e)
         return { tratou: true, resposta: 'Beleza, deixei tudo como estava.' }
       }
       if (despedidaDe(t)) return NAO_TRATOU
+      if (e.ajuste) return ajustar(userId, e, t, true)
       const n = norm(t)
-      // "quero mudar meu banco principal", "apagar uma conta": por aqui só se adiciona; antes caía em "Qual banco?" (caça a erros, 2026-12-09).
-      if (/\b(mudar|muda|trocar|troca|apagar|apaga|excluir|tirar|remover|corrigir|ajustar|editar|alterar)\b/.test(n)) {
-        await gravar(userId, { ...e, etapa: 'fim', em: agoraIso(), avulso: undefined })
-        return { tratou: true, resposta: `Mudar ou apagar o que já existe ainda é pelo painel: ${PAINEL()}/ajustes, em Contas. Por aqui eu adiciono coisa nova: conta de banco, caixinha, dinheiro em casa, cartão ou conta de todo mês. É só mandar /configurar de novo.` }
+      // "apagar uma conta": por aqui não; antes caía em "Qual banco?" (caça a erros, 2026-12-09).
+      if (/\b(apagar|apaga|excluir|exclui|remover|remove|deletar|renomear)\b/.test(n)) {
+        await encerrar(userId, e)
+        return { tratou: true, resposta: `Apagar ou renomear conta ainda é pelo painel: ${PAINEL()}/ajustes, em Contas. Por aqui eu anoto coisa nova, acerto o saldo de uma conta e troco a conta principal. É só mandar /configurar de novo.` }
+      }
+      if (/\b(principal|padrao)\b/.test(n)) return ajustar(userId, { ...e, ajuste: 'principal' }, t)
+      const editar = /\b(mudar|muda|trocar|troca|corrigir|corrige|acertar|acerta|ajustar|ajusta|alterar|altera|atualizar|atualiza|editar|errado|errada)\b/.test(n)
+      if ((/\bsaldo\b/.test(n) && !/\b(nova|novo|abri|abrir)\b/.test(n)) || (editar && valorNaFrase(t.replace(/\bc6\b/gi, ' ')) !== null)) return ajustar(userId, { ...e, ajuste: 'saldo' }, t)
+      if (editar) {
+        await gravar(userId, { ...e, em: agoraIso() })
+        return { tratou: true, resposta: `Por aqui eu acerto o saldo de uma conta ou troco a conta principal, tipo "saldo do Nubank 500" ou "o Inter é a principal". Apagar, renomear ou mudar o cartão é pelo painel: ${PAINEL()}/ajustes. O que vai ser?` }
       }
       const escolha: [Bloco, Etapa, string] | null =
         lerReserva(t) || /\b(caixinha|poupanca|investimento|investimentos|reserva|cofrinho|cdb|tesouro|guardado)\b/.test(n) ? ['reserva', 'reserva', 'Onde fica e quanto tem? Tipo "caixinha do Nubank 500" ou "poupança 300".']
@@ -664,14 +744,14 @@ export async function retomar(userId: string): Promise<string | null> {
   // Parou no meio (ou pediu para parar): volta de onde estava.
   const meio = antes?.etapa && antes.etapa !== 'fim' ? antes.etapa : antes?.pausadaEm
   if (meio) {
-    const e: EstadoConfig = { bancos: 0, cartoes: 0, saldoFixado: {}, ...antes!, etapa: meio, em: agora, inicio: agora, voltas: 0, pausadaEm: undefined }
+    const e: EstadoConfig = { bancos: 0, cartoes: 0, saldoFixado: {}, ...antes!, ...(meio === 'novo' ? SEM_AJUSTE : {}), etapa: meio, em: agora, inicio: agora, voltas: 0, pausadaEm: undefined }
     await gravar(userId, e)
     return juntar('Bora!', await perguntaViva(userId, e))
   }
   // Já configurou (pela conversa ou pelo site): pergunta o que tem de novo, sem refazer tudo. Sem nada ainda: começa do zero.
   const p = await sb.from('perfis').select('onboarding_feito').eq('id', userId).maybeSingle()
   const feito = antes?.etapa === 'fim' || (p.data as { onboarding_feito?: boolean } | null)?.onboarding_feito === true
-  const e: EstadoConfig = { saldoFixado: {}, ...(antes ?? {}), bancos: 0, cartoes: 0, etapa: feito ? 'novo' : 'ramo', em: agora, inicio: agora, voltas: 0, pausadaEm: undefined, avulso: undefined, fixasFeitas: undefined }
+  const e: EstadoConfig = { saldoFixado: {}, ...(antes ?? {}), bancos: 0, cartoes: 0, etapa: feito ? 'novo' : 'ramo', em: agora, inicio: agora, voltas: 0, pausadaEm: undefined, avulso: undefined, fixasFeitas: undefined, ...SEM_AJUSTE }
   await gravar(userId, e)
   return juntar('Bora!', pergunta(e))
 }
@@ -753,7 +833,7 @@ export async function depoisDaMensagem(userId: string, lido: EstadoConfig, criou
     const ordem: Etapa[] = ['ramo', 'banco', 'saldo', 'mais_banco', 'reserva', 'especie', 'cartao', 'das', 'fixas', 'fim']
     const atual = e.etapa === 'ocupacao' ? 'ramo' : e.etapa === 'cartao_dia' ? 'cartao' : e.etapa === 'banco_confirma' ? (e.voltaPara ?? 'banco') : e.etapa
     const prox = atual === 'novo' ? 'fim' : atual === 'saldo' ? depoisDasContas(e.grupo, e.bancos ?? 0) : ordem[Math.min(ordem.indexOf(atual) + 1, ordem.length - 1)]
-    return irPara(userId, e, prox, { carteira: undefined, cartao: undefined })
+    return irPara(userId, e, prox, { ...SEM_AJUSTE, cartao: undefined })
   }
   await gravar(userId, { ...e, voltas })
   const cs = e.etapa === 'saldo' && e.carteira ? (await bancosDe(userId)).find((c) => c.id === e.carteira) : undefined
