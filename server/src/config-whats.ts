@@ -31,6 +31,8 @@ export interface EstadoConfig {
   carteira?: string
   /** Etapa novo (CONFIGURAR): esperando a conta (e o valor) para acertar o saldo ou trocar a principal. */
   ajuste?: 'principal' | 'saldo'
+  /** A mensagem com saldo de cabeça ("nubank uns 600"), esperando o valor certinho do app para ser lida com ele no lugar. */
+  aprox?: string
   /** Etapa cartao_dia: o nome do cartão que falta o dia. */
   cartao?: string
   /** Etapa banco_confirma: o nome de banco que não é conhecido, esperando a confirmação, e de qual etapa ele veio. */
@@ -125,10 +127,10 @@ export function pergunta(e: EstadoConfig, nomeConta?: string): string {
     case 'ramo': return 'Me conta: você trabalha com o quê? Pode ser do seu jeito, tipo manicure, lanchonete ou videomaker.'
     case 'ocupacao': return 'E o que você faz, exatamente? Tipo fotógrafa, tatuador, mecânico.'
     case 'banco': return 'E o dinheiro do trabalho cai em qual banco?'
-    case 'saldo': return nomeConta ? `Quanto tem ${naConta(nomeConta)} hoje, mais ou menos?` : 'Quanto tem nessa conta hoje, mais ou menos?'
+    case 'saldo': return `Quanto tem ${nomeConta ? naConta(nomeConta) : 'nessa conta'} hoje? Me manda o valor certinho que aparece no app, tipo 1.234,56.`
     case 'mais_banco': return 'Tem mais alguma conta de banco ou carteira digital, tipo Mercado Pago ou PicPay?'
     case 'reserva': return 'E dinheiro guardado: tem caixinha, poupança ou investimento? Se tem, me diz onde e quanto, tipo "caixinha do Nubank 500".'
-    case 'especie': return 'E dinheiro vivo: guarda algum em casa ou na carteira? Se guarda, quanto tem hoje, mais ou menos?'
+    case 'especie': return 'E dinheiro vivo: guarda algum em casa ou na carteira? Se guarda, me diz quanto tem hoje, certinho.'
     case 'cartao': return 'Usa cartão de crédito? Se usa, me diz de qual banco e o dia que a fatura vence.'
     case 'cartao_dia': return `E a fatura do ${e.cartao ?? 'cartão'} vence que dia?`
     case 'banco_confirma': return e.sugestao ? `Você quis dizer ${e.bancoNome}?` : `${e.bancoNome ?? 'Esse'} é o nome do seu banco, né?`
@@ -145,6 +147,19 @@ export const MAIS_FIXA = 'Tem mais alguma conta de todo mês?'
 /* ---------------- leitura das respostas (por código) ---------------- */
 
 export const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[.!,?;:]+/g, ' ').replace(/\s+/g, ' ').trim()
+
+/**
+ * Saldo de cabeça ("uns 600", "mais ou menos 1.200", "acho que 500"): o saldo precisa ser o certinho do app, senão nunca bate com o banco
+ * (pedido do Arthur, 2026-12-09).
+ */
+const APROX = /\b(uns|umas|mais ou menos|cerca de|por volta de|aproximadamente|aproximado|quase|acho que|em torno de|perto de|na faixa de|algo (como|tipo|perto de)|tipo uns)\b|\+\s*(ou\s*)?-|±|~/gi
+export const ehAproximado = (t: string) => new RegExp(APROX.source, 'i').test(norm(t)) || /\+\s*(ou\s*)?-|±|~\s*\d/.test(t)
+/** O texto de cabeça com o valor certinho no lugar: ("nubank uns 600", 612.4) → "nubank 612,40". Sem valor, só tira as palavras de cabeça. */
+export function comValorExato(texto: string, v: number | null): string {
+  const sem = texto.normalize('NFC').replace(APROX, ' ')
+  const novo = v === null ? sem : sem.replace(/(?<![a-z\d])(?:r\$\s*)?\d[\d.,]*(?:\s*(?:k|mil)\b)?(?:\s*(?:reais|real|conto|contos)\b)?/i, Math.abs(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))
+  return novo.replace(/\s+/g, ' ').trim()
+}
 
 /** "não quero configurar agora", "depois eu vejo isso", "tô sem tempo": para a configuração inteira, não só a pergunta. */
 export const ehAdiar = (t: string) => /\b(nao quero (configurar|cadastrar|responder|fazer isso|fazer agora)|(configur|cadastr|termin)\w* (depois|mais tarde|outra hora|outro dia)|depois eu (vejo|configuro|faco|termino|respondo|continuo)|(to|estou|tou) sem tempo|agora nao (da|posso|consigo))\b/.test(norm(t)) || /^(cancelar|cancela|parar|para|chega|quero parar|quero sair|nao quero mais|sair do cadastro)$/.test(norm(t))
@@ -198,6 +213,8 @@ export function lerRamo(texto: string): string | null {
 export function lerOcupacao(texto: string): string | null {
   const t = texto.trim().replace(/\s+/g, ' ')
   if (t.length < 3 || t.length > 60 || /\d|https?:|www\./i.test(t) || !/[a-záéíóúâêôãõç]{3}/i.test(t)) return null
+  // "não" à pergunta da profissão virava "Boa, não! Anotado." (rodada com a IA real, 2026-12-09).
+  if (/^(nao|n|nada|nenhum|nenhuma|nenhum nao|sim|s|ok|oi|ola|sei la|nao sei|nao tenho)$/.test(norm(t))) return null
   return t
 }
 
@@ -306,7 +323,11 @@ export function valorNaFrase(texto: string): number | null {
  * Precisa do verbo E de um número: "recebo no nubank", "pago tudo pelo inter" e "entrou no nubank" são respostas naturais para "cai em qual banco?".
  */
 export const pareceLancamento = (texto: string) =>
-  /\d/.test(texto) && /\b(paguei|pago|gastei|gasto|recebi|recebo|vendi|comprei|transferi|mandei|caiu|entrou|saiu|devolvi|emprestei|saquei|depositei|fiz um pix|pix de|pix pra|pix para)\b/.test(norm(texto))
+  /\d/.test(texto) &&
+  // "recebo no nubank, tem uns 800 lá" é onde o dinheiro cai (hábito), não um movimento: caía em "não sei te ajudar" (rodada com a IA real, 2026-12-09).
+  /\b(paguei|pago|gastei|gasto|recebi|recebo|vendi|comprei|transferi|mandei|caiu|entrou|saiu|devolvi|emprestei|saquei|depositei|fiz um pix|pix de|pix pra|pix para)\b/.test(
+    norm(texto).replace(/\b(recebo|pago|gasto)( tudo| sempre)? (no|na|pelo|pela|em)\b/g, ' '),
+  )
 
 /** Pergunta da pessoa ("quanto custa?", "como funciona"): vai para a conversa normal, e a pergunta da configuração volta depois. */
 export const pareceDuvida = (texto: string) =>

@@ -10,7 +10,7 @@ process.env.IA_SEGREDO = 'segredo-de-teste-com-mais-de-dezesseis-letras'
 const cfg = await import('../src/ia-config.ts')
 const adm = await import('../src/ia-config-admin.ts')
 const { estadoIA, zerarEstadoIA } = await import('../src/ia-estado.ts')
-const { paraBlocosAnthropic } = await import('../src/anthropic.ts')
+const { desembrulhar, paraBlocosAnthropic } = await import('../src/anthropic.ts')
 const { sb: sbReal } = await import('../src/banco.ts')
 const { limparCacheIA, MODELO_FABRICA, MODELO_AUDIO_FABRICA, MODELO_TESTE_ANTHROPIC, cifrar } = cfg
 
@@ -329,6 +329,13 @@ await caso('ponta a ponta: escolhe claude pela tela, a próxima mensagem vai par
   const r = await msg('gastei 7 na padaria')
   assert.match(r, /saiu R\$ 7,00/)
   assert.equal(ia.chamadasFeitas.at(-1)!.modelo, MODELO_FABRICA)
+})
+
+await caso('Haiku com o JSON dentro do campo de texto: a casca sai, o cliente nunca recebe {"resposta": ...}', async () => {
+  assert.deepEqual(desembrulhar({ resposta: '{"resposta": "Ainda não sei se entrou ou saiu."}' }), { resposta: 'Ainda não sei se entrou ou saiu.' })
+  assert.deepEqual(desembrulhar({ resposta: '{"resposta": "Linha 1\\nLinha \\"2\\"' }), { resposta: 'Linha 1\nLinha "2"' })
+  assert.deepEqual(desembrulhar({ resposta: 'Tudo certo {com chaves} no meio' }), { resposta: 'Tudo certo {com chaves} no meio' })
+  assert.deepEqual(desembrulhar({ intencao: 'acoes', acoes: [] }), { intencao: 'acoes', acoes: [] })
 })
 
 fim()
