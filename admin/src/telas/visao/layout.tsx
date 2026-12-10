@@ -2,11 +2,12 @@ import { createContext, useContext, useEffect, useRef, type ReactNode } from 're
 import { createPortal } from 'react-dom'
 import { Spark } from './graficos'
 
-export type SubAba = 'resumo' | 'custo' | 'ativacao' | 'retencao' | 'trafego' | 'receita' | 'publico'
+export type SubAba = 'resumo' | 'custo' | 'interacoes' | 'ativacao' | 'retencao' | 'trafego' | 'receita' | 'publico'
 
 export const SUBS: [SubAba, string][] = [
   ['resumo', 'Resumo'],
   ['custo', 'Custo de IA'],
+  ['interacoes', 'Interações'],
   ['ativacao', 'Ativação'],
   ['retencao', 'Retenção'],
   ['trafego', 'Tráfego'],

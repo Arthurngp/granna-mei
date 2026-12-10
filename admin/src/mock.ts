@@ -238,6 +238,37 @@ function publico(vazio: boolean) {
   }
 }
 
+/** Volume de interações de exemplo: semente por dia, para a tela não mudar a cada recarga. */
+function interacoes(inicio: string, fim: string) {
+  const ate = fim < hojeSP() ? fim : hojeSP()
+  const dias = []
+  for (let d = inicio; d <= ate; d = somaDias(d, 1)) {
+    const k = Number(d.slice(8, 10)) + Number(d.slice(5, 7)) * 31
+    const r = (m: number) => ((k * 9301 + m * 49297) % 233280) / 233280
+    const texto = 40 + Math.round(r(1) * 60)
+    const audio = 8 + Math.round(r(2) * 20)
+    const foto = 2 + Math.round(r(3) * 8)
+    const pdf = Math.round(r(4) * 3)
+    const recebidas = texto + audio + foto + pdf
+    const audio_seg = audio * (12 + Math.round(r(5) * 30))
+    const custo_transcricao = (audio_seg / 60) * 0.003
+    const custo_leitura = (foto + pdf) * 0.004
+    const custo_texto = texto * 0.0012
+    const custo_audio = audio * 0.0012 + custo_transcricao
+    const custo_docs = (foto + pdf) * 0.0012 + custo_leitura
+    dias.push({
+      dia: d, recebidas, texto, audio, foto, pdf, outro: Math.round(r(6) * 2),
+      respondidas: Math.round(recebidas * 0.86), reagidas: Math.round(recebidas * 0.41), avisos: Math.round(r(7) * 6),
+      audios_lidos: audio - (r(8) > 0.8 ? 1 : 0), docs_lidos: foto + pdf - (r(9) > 0.85 ? 1 : 0), audio_seg,
+      custo_usd: custo_texto + custo_audio + custo_docs, custo_texto, custo_audio, custo_transcricao, custo_docs, custo_leitura, sem_custo: 0,
+    })
+  }
+  const pesoHora = [1, 0, 0, 0, 0, 1, 3, 8, 14, 18, 20, 19, 22, 17, 16, 18, 19, 21, 24, 26, 20, 14, 8, 3]
+  const tot = dias.reduce((s, x) => s + x.recebidas, 0)
+  const somaPeso = pesoHora.reduce((a, b) => a + b, 0)
+  return { inicio, fim: ate, dias, horas: pesoHora.map((p, hora) => ({ hora, recebidas: Math.round((tot * p) / somaPeso) })) }
+}
+
 export async function mockRpc(nome: string, args: Record<string, unknown>): Promise<unknown> {
   await new Promise((r) => setTimeout(r, 180))
   const vazio = typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('vazio')
@@ -248,6 +279,8 @@ export async function mockRpc(nome: string, args: Record<string, unknown>): Prom
       return { mes: {}, hoje: {}, por_cliente: [] }
     case 'admin_custo_periodo':
       return periodo(String(args.p_inicio), String(args.p_fim))
+    case 'admin_interacoes':
+      return interacoes(String(args.p_inicio), String(args.p_fim))
     case 'admin_midias_mes':
       return { audio: 120, foto: 150, pdf: 40 }
     case 'admin_ativacao':

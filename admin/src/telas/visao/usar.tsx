@@ -41,6 +41,7 @@ const MIGRATION_DA_FUNCAO: Record<string, string> = {
   admin_acoes: '20261121150000_admin_acoes_retencao_publico.sql',
   admin_retencao: '20261121150000_admin_acoes_retencao_publico.sql',
   admin_publico: '20261121150000_admin_acoes_retencao_publico.sql',
+  admin_interacoes: '20261210130000_admin_interacoes.sql',
   admin_custo_periodo: '20261121140000_admin_visao_geral.sql',
   admin_ativacao: '20261121140000_admin_visao_geral.sql',
   admin_receita: '20261121140000_admin_visao_geral.sql',
