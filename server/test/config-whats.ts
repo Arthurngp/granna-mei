@@ -88,7 +88,7 @@ await caso('ponta a ponta: confirma o número e configura tudo pela conversa, um
   assert.equal(estado()?.etapa, 'ramo')
 
   const r1 = await fala('4')
-  assert.match(r1, /^Anotado!\n\nE o dinheiro do trabalho cai em qual banco\?/)
+  assert.match(r1, /^Boa, Bia! Anotei que você trabalha com serviços\.\n\nE o dinheiro do trabalho cai em qual banco\?/)
   assert.equal(perfil().ramo, 'servicos')
   assert.equal(E.tabelas.categorias.find((c) => c.user_id === NOVA && c.id === 'material')?.nome, 'Material de trabalho')
 
@@ -212,6 +212,18 @@ await caso('CONVERSA REAL (2026-12-10): depois do cadastro, "no meu saldo eu ten
   assert.notEqual(saldoDe(carteira('Nubank')!.id), 50)
 })
 
+await caso('PEDIDO DO ARTHUR (2026-12-10): profissão dita como verbo não vira "você é faço unha"', async () => {
+  semearNova(); await confirmar()
+  await fala('8')
+  assert.match(await fala('faço bolo de pote'), /^Boa, Bia! Anotei que você faz bolo de pote\.\n\n/)
+})
+await caso('"faço unha, uso o nubank": a profissão sai sem o banco, e o banco entra', async () => {
+  semearNova(); await confirmar()
+  await fala('8')
+  const r = await fala('faço unha, uso o nubank')
+  assert.match(r, /^Boa, Bia! Anotei que você faz unha\.\n\n/)
+  assert.ok(carteira('Nubank'))
+})
 for (const regime of ['CLT', 'sou autônoma', 'sou empresário', 'MEI']) await caso(`PEDIDO DO ARTHUR (2026-12-10): "${regime}" não é profissão: pergunta o que faz`, async () => {
   semearNova()
   await confirmar()
@@ -307,6 +319,8 @@ await caso('PEDIDO DO ARTHUR (2026-12-10): conta fixa picotada "aluguel" // "100
   assert.match(await fala('aluguel'), /^Aluguel: quanto é e que dia vence\?/)
   assert.match(await fala('1000'), /^E vence que dia\?/)
   await fala('dia 18')
+  assert.match(await fala('/editar'), /• Conta de todo mês: Aluguel, R\$ 1\.000,00 todo dia 18/)
+  await fala('pronto')
   const fx = E.tabelas.fixas.filter((f) => f.user_id === NOVA)
   assert.deepEqual(fx.map((f) => [f.descricao, Number(f.valor), f.dia]), [['Aluguel', 1000, 18]])
   assert.ok(!estado()?.fixaParcial)
@@ -352,7 +366,7 @@ await caso('"outro" ramo pergunta a ocupação; número fora da lista repete a p
   const r = await fala('12')
   assert.match(r, /^Não entendi esse número\. Me conta: você trabalha com o quê\?/)
   assert.match(await fala('8'), /^E o que você faz, exatamente\?/)
-  assert.match(await fala('fotógrafa'), /^Boa, fotógrafa! Anotado\.\n\nE o dinheiro do trabalho cai em qual banco\?/)
+  assert.match(await fala('fotógrafa'), /^Boa, Bia! Você é fotógrafa, anotado\.\n\nE o dinheiro do trabalho cai em qual banco\?/)
   assert.deepEqual([perfil().ramo, perfil().ocupacao], ['outro', 'fotógrafa'])
 })
 
@@ -542,7 +556,7 @@ await caso('"Sou videomaker": resposta livre é entendida (ramo e ocupação), e
   await confirmar()
   ia.regrasConfig = [[/videomaker/i, servicoVideomaker]]
   const r = await fala('Sou videomaker')
-  assert.match(r, /^Boa, videomaker! Anotado\.\n\nE o dinheiro do trabalho cai em qual banco\?$/)
+  assert.match(r, /^Boa, Bia! Você é videomaker, anotado\.\n\nE o dinheiro do trabalho cai em qual banco\?$/)
   assert.deepEqual([perfil().ramo, perfil().ocupacao], ['servicos', 'videomaker'])
   assert.equal(E.tabelas.categorias.find((c) => c.user_id === NOVA && c.id === 'material')?.nome, 'Material de trabalho')
   assert.equal(ia.chamadas.configuracao, 1)
@@ -556,7 +570,7 @@ await caso('IA fora do ar: "Sou videomaker" ainda é aceito como ocupação, e a
   ia.queda = true
   try {
     const r = await fala('Sou videomaker')
-    assert.match(r, /^Boa, videomaker! Anotado\.\n\nE o dinheiro do trabalho cai em qual banco\?/)
+    assert.match(r, /^Boa, Bia! Você é videomaker, anotado\.\n\nE o dinheiro do trabalho cai em qual banco\?/)
     assert.deepEqual([perfil().ramo, perfil().ocupacao], ['outro', 'videomaker'])
     assert.equal(estado()?.etapa, 'banco')
   } finally {

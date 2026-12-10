@@ -11,7 +11,7 @@ import { randomUUID } from 'node:crypto'
 import { falhou, sb } from './banco.ts'
 import {
   abandonou, bancoConhecido, boasVindas, ehRegime, categoriasPadrao, comValorExato, DAS, ehAdiar, ehAproximado, ehEspecie, ehZerado, negacoes, ehNao, ehPronto, ehPular, ehSim, fechamentoDe, lerBanco, lerCartao, lerOcupacao, lerRamo, lerReserva, lerValor,
-  MATERIAL_POR_RAMO, MAX_BANCOS, MAX_CARTOES, MAX_VOLTAS, MAIS_FIXA, naConta, nomeDoBanco, norm, pareceDuvida, pareceLancamento, pergunta, sugerirBanco, TEXTO_FIM, valorNaFrase,
+  MATERIAL_POR_RAMO, MAX_BANCOS, RAMOS, MAX_CARTOES, MAX_VOLTAS, MAIS_FIXA, naConta, nomeDoBanco, norm, pareceDuvida, pareceLancamento, pergunta, sugerirBanco, TEXTO_FIM, valorNaFrase,
   type Bloco, type Etapa, type EstadoConfig,
 } from './config-whats.ts'
 import { entenderResposta, type Entendido } from './config-entender.ts'
@@ -343,9 +343,27 @@ async function porRamo(userId: string, ramo: string | null, ocupacao: string | n
   if (ramo) falhou((await sb.from('categorias').update({ nome: MATERIAL_POR_RAMO[ramo] ?? 'Material' }).eq('user_id', userId).eq('id', 'material')).error, 'config: categoria do ramo')
 }
 
-/** Depois do ramo: "Boa, videomaker! Anotado." e a pergunta do banco. */
+/** Depois do ramo: "Boa, Bia! Você é videomaker, anotado." e a pergunta do banco (pedido do Arthur, 2026-12-10: com o nome e a profissão). */
 async function depoisDoRamo(userId: string, e: EstadoConfig, ocupacao: string | null, texto = ''): Promise<string> {
-  const ok = ocupacao ? `Boa, ${ocupacao}! Anotado.` : 'Anotado!'
+  const p = await sb.from('perfis').select('nome,ramo').eq('id', userId).maybeSingle()
+  const { nome, ramo } = (p.data ?? {}) as { nome?: string | null; ramo?: string | null }
+  const boa = nome?.trim() ? `Boa, ${nome.trim().split(/\s+/)[0]}!` : 'Boa!'
+  // Dito com verbo ("faço bolo de pote", ou a IA devolvendo "faz bolo de pote"): "Anotei que você faz bolo de pote", nunca "você é bolo de pote".
+  const ELE: Record<string, string> = { faco: 'faz', faz: 'faz', trabalho: 'trabalha', trabalha: 'trabalha', vendo: 'vende', vende: 'vende', revendo: 'revende', revende: 'revende', mexo: 'mexe', mexe: 'mexe', atendo: 'atende', atende: 'atende', dou: 'dá', da: 'dá', presto: 'presta', presta: 'presta', cuido: 'cuida', cuida: 'cuida', corto: 'corta', corta: 'corta', conserto: 'conserta', conserta: 'conserta', crio: 'cria', cria: 'cria', produzo: 'produz', produz: 'produz', tenho: 'tem', tem: 'tem' }
+  const verboDe = (frase: string) => ELE[norm(frase).replace(/^eu /, '').split(' ')[0]] ?? null
+  // A frase da pessoa vem primeiro: a IA às vezes inventa o substantivo ("fazedora de bolo de pote").
+  // Só até a primeira vírgula: "faço unha, uso o nubank" é "faz unha".
+  const resto = texto.trim().replace(/^eu\s+/i, '').split(/[,.;!?]|\s+e\s+(?:uso|tenho|recebo)\b/)[0].split(/\s+/).slice(1)
+  const vt = verboDe(texto)
+  const daFrase = vt && resto.length && resto.length <= 6 && !nomeDoBanco(resto.join(' ')) ? `${vt} ${resto.join(' ')}` : null
+  const vo = ocupacao ? verboDe(ocupacao) : null
+  const daOcupacao = vo ? `${vo} ${ocupacao!.trim().split(/\s+/).slice(1).join(' ')}`.trim() : null
+  const ramoNome = ramo && ramo !== 'outro' ? RAMOS.find((r) => r.id === ramo)?.nome.toLowerCase() : null
+  const comVerbo = daFrase ?? daOcupacao
+  const ok = comVerbo ? `${boa} Anotei que você ${comVerbo}.`
+    : ocupacao ? `${boa} Você é ${ocupacao}, anotado.`
+    : ramoNome ? `${boa} Anotei que você trabalha com ${ramoNome}.`
+    : `${boa} Anotado.`
   // "sou cabeleireira, uso o nubank, tenho uns 2 mil lá": banco, saldo e dinheiro em casa ditos junto não são perguntados de novo (provocação, 2026-12-09).
   const ditas = contasNaFrase(texto)
   if (ditas.length) return juntar(ok, await registrarContas(userId, e, ditas))
@@ -514,6 +532,10 @@ async function resumoDoCadastro(userId: string): Promise<string> {
     const saldo = await saldoDe(userId, c.id)
     linhas.push(`${c.nome}: ${real(saldo)}${c.padrao && c.tipo !== 'investimento' ? ' (principal)' : ''}`)
   }
+  const fx = await sb.from('fixas').select('descricao,valor,dia,das').eq('user_id', userId)
+  falhou(fx.error, 'config: resumo das fixas')
+  for (const f of (fx.data ?? []) as { descricao: string; valor: number; dia: number; das: boolean }[])
+    linhas.push(f.das ? `Lembrete do DAS: ${real(Number(f.valor))} todo dia ${f.dia}` : `Conta de todo mês: ${f.descricao}, ${real(Number(f.valor))} todo dia ${f.dia}`)
   return linhas.length ? `Até agora eu anotei:\n${linhas.map((l) => `• ${l}`).join('\n')}` : 'Ainda não anotei nenhuma conta.'
 }
 
