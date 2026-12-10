@@ -340,6 +340,15 @@ await caso('PEDIDO DO ARTHUR (2026-12-10): /editar no cadastro mostra o anotado,
   assert.match(await fala('pronto'), /^Beleza\..*Voltando pro cadastro: E dinheiro guardado/s)
   assert.equal(estado()?.etapa, 'reserva')
 })
+await caso('PEDIDO DO ARTHUR (2026-12-10): /ajuda no meio do cadastro manda a lista com o /editar e volta para a pergunta', async () => {
+  semearNova(); await confirmar(); await fala('4'); await fala('nubank')
+  const r = await fala('/ajuda')
+  assert.match(r, /aqui vai o que eu faço e os comandos/)
+  assert.match(r, /\/editar: corrige o que eu anotei no cadastro/)
+  assert.match(r, /Voltando pro cadastro: .*Nubank/s)
+  assert.equal(estado()?.etapa, 'saldo', 'o cadastro segue na mesma pergunta')
+  assert.match(await fala('150'), /Tem mais alguma conta/)
+})
 await caso('/editar não apaga conta que já tem lançamento', async () => {
   semearNova(); await confirmar(); await fala('4'); await fala('nubank'); await fala('150')
   E.tabelas.lancamentos.push({ user_id: NOVA, id: 'l-x', tipo: 'saida', valor: 10, data: HOJE, descricao: 'x', carteira_id: carteira('Nubank')!.id })

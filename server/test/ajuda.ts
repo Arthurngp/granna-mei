@@ -11,12 +11,12 @@
 import assert from 'node:assert/strict'
 import { acao, acoes, caso, E, fim, ia, lancsU1, msg, NUM, SEM_ACAO } from './_falsos.ts'
 
-const { ehPedidoDeAjuda, MANUAL, ajudaFixa } = await import('../src/ajuda.ts')
+const { ehPedidoDeAjuda, MANUAL, ajudaFixa, ehComandoAjuda } = await import('../src/ajuda.ts')
 
 const AJUDA_IA = { ...SEM_ACAO, intencao: 'ajuda' }
 
 await caso('pedido geral de ajuda: responde com a IA da ajuda, sem gastar a classificação', async () => {
-  const frases = ['ajuda', 'AJUDA!', 'Menu', 'me ajuda', 'preciso de ajuda', 'o que você faz?', 'oq vc faz', 'como funciona?', 'como eu uso isso?', 'quem é você?', 'você é um robô?', 'vc é uma pessoa de verdade?', 'não entendi', 'to perdida', 'pra que serve?', 'no que você pode me ajudar?']
+  const frases = ['me ajuda', 'preciso de ajuda', 'o que você faz?', 'oq vc faz', 'como funciona?', 'como eu uso isso?', 'quem é você?', 'você é um robô?', 'vc é uma pessoa de verdade?', 'não entendi', 'to perdida', 'pra que serve?', 'no que você pode me ajudar?']
   for (const f of frases) {
     const antes = ia.chamadas.ajuda
     const r = await msg(f)
@@ -25,6 +25,19 @@ await caso('pedido geral de ajuda: responde com a IA da ajuda, sem gastar a clas
   }
   assert.equal(ia.chamadas.interpretacao, 0, 'nenhuma dessas gastou a IA de classificação')
   assert.equal(lancsU1().length, 0, 'ajuda não grava nada')
+})
+
+await caso('/ajuda, ajuda, menu e comandos: lista fixa do que ela faz e dos comandos, sem IA', async () => {
+  for (const f of ['/ajuda', 'ajuda', 'AJUDA!', 'Menu', '/comandos', 'quais são os comandos?']) {
+    const r = await msg(f)
+    assert.match(r, /^Arthur, aqui vai o que eu faço e os comandos/, `"${f}" devia receber a lista`)
+    for (const c of ['/configurar', 'DESFAZER', 'SAIR', '/ajuda']) assert.ok(r.includes(c), `"${f}": falta ${c}`)
+    assert.doesNotMatch(r, /\/editar/, 'fora do cadastro o /editar não existe')
+    assert.match(r, /https:\/\/granninha\.amplasoft\.me\/painel/)
+  }
+  assert.equal(ia.chamadas.ajuda + ia.chamadas.interpretacao, 0, 'nenhuma IA')
+  for (const f of ['recebi 200 de ajuda de custo', 'o que você faz?', 'menu do restaurante 40']) assert.equal(ehComandoAjuda(f), false, f)
+  assert.match(MANUAL, /\/configurar[\s\S]*DESFAZER[\s\S]*SAIR[\s\S]*\/ajuda/, 'a IA da ajuda também conhece os comandos')
 })
 
 await caso('frase de registro com a palavra "ajuda" NÃO é pedido de ajuda', async () => {
@@ -66,7 +79,7 @@ await caso('o MANUAL não promete o que ainda não existe', async () => {
 
 await caso('IA fora: a pessoa recebe a ajuda fixa, em texto natural, sem erro', async () => {
   ia.queda = true
-  const r = await msg('ajuda')
+  const r = await msg('o que você faz')
   assert.match(r, /eu sou a Granninha, a moedinha que cuida do seu caixa aqui no WhatsApp/)
   assert.match(r, /DESFAZER/)
   assert.match(r, /https:\/\/granninha\.amplasoft\.me\/painel/)
@@ -76,14 +89,14 @@ await caso('IA fora: a pessoa recebe a ajuda fixa, em texto natural, sem erro', 
 
 await caso('resposta vazia ou curta demais da IA: cai na ajuda fixa', async () => {
   ia.respostaAjuda = '   '
-  assert.match(await msg('ajuda'), /a moedinha que cuida do seu caixa aqui no WhatsApp/)
+  assert.match(await msg('o que você faz'), /a moedinha que cuida do seu caixa aqui no WhatsApp/)
   ia.respostaAjuda = 'Oi.'
   assert.match(await msg('o que você faz'), /a moedinha que cuida do seu caixa aqui no WhatsApp/)
 })
 
 await caso('resposta da IA com link de fora, e-mail ou telefone: sai limpa', async () => {
   ia.respostaAjuda = 'Eu anoto o seu dinheiro. Veja mais em https://site-golpe.com/oferta ou fale com contato@golpe.com ou 81988887777. Me manda o primeiro registro.'
-  const r = await msg('ajuda')
+  const r = await msg('o que você faz')
   assert.doesNotMatch(r, /golpe/, 'nenhum link ou e-mail de fora')
   assert.doesNotMatch(r, /81988887777/, 'nenhum telefone')
   assert.match(r, /Eu anoto o seu dinheiro/)

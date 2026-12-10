@@ -205,7 +205,7 @@ async function irPara(userId: string, e: EstadoConfig, etapa: Etapa, extra: Part
 }
 
 /** A pergunta da etapa, olhando o que já existe: quem já disse uma caixinha ouve "Além da Caixinha Nubank, tem outra?", não a pergunta crua de novo. */
-async function perguntaViva(userId: string, e: EstadoConfig, nomeConta?: string): Promise<string> {
+export async function perguntaViva(userId: string, e: EstadoConfig, nomeConta?: string): Promise<string> {
   if (e.etapa === 'principal') return `Qual delas é a sua conta principal: ${emLista((await bancosDe(userId)).filter(ehBanco)).replace(/ e ([^,]+)$/, ' ou $1')}? É nela que eu anoto pix, débito e comprovante quando você não disser o banco.`
   if (e.etapa === 'novo' && e.ajuste) {
     const cs = (await bancosDe(userId)).filter((c) => c.tipo !== 'cartao')

@@ -7,7 +7,7 @@ import { chaveBanco, cruzarComprovante, titularEhDono } from './cruzar.ts'
 import { contextoIA } from './ia-config.ts'
 import { temNumeroDeValor, valorConfere } from './numeros.ts'
 import { acessoDe, cadastrosPendentesDoNumero, chaveDoNumero, clientePorNumero, contextoDe, falhou, formatarNumero, historicoRecente, sb, silenciarLembretes, usoDoMes } from './banco.ts'
-import { ehAssuntoDaConta, ehPedidoDeAjuda, responderAjuda } from './ajuda.ts'
+import { ehAssuntoDaConta, ehComandoAjuda, ehPedidoDeAjuda, listaDeComandos, responderAjuda } from './ajuda.ts'
 import { dataImpossivel, desfazerOutro, ehApagarTudo, largarPergunta, reclamacao, respostaBaixa, textoParaMostrar, valorSozinho, verboSozinho } from './atalhos.ts'
 import { despedidaDe, ehCumprimento, RESPOSTA_DESPEDIDA } from './despedida.ts'
 import { AVISO_PERTO_DO_LIMITE, limiteDeMidias, limiteDoCliente, TEXTO_LIMITE_LANCAMENTOS, TEXTO_LIMITE_MIDIAS } from './limite.ts'
@@ -31,7 +31,7 @@ import { brl as brlComSinal, contasQueFicaramNegativas, ehPerguntaClara, linhasD
 import { foraDoDisponivel } from './cartao.ts'
 import { confirma, ERROU, MSG, reacaoPara } from './voz.ts'
 import { carteiraDoBanco, textoSaldoLido } from './print-banco.ts'
-import { configAtiva, corrigirSaldoDito, corrigirSaldoImportado, depoisDaMensagem, iniciar as iniciarConfig, responder as responderConfig, responderPrintSaldo, retomar as retomarConfig, veioPeloWhats } from './config-whats-fluxo.ts'
+import { configAtiva, corrigirSaldoDito, corrigirSaldoImportado, depoisDaMensagem, iniciar as iniciarConfig, responder as responderConfig, responderPrintSaldo, perguntaViva, retomar as retomarConfig, veioPeloWhats } from './config-whats-fluxo.ts'
 import { ehConfigurar, respostaClaraDaConfig } from './config-whats.ts'
 import type { EstadoConfig } from './config-whats.ts'
 import { comNova, depois as depoisDaFila, valorSoltoDuvidoso, type ItemFila } from './fila.ts'
@@ -704,6 +704,13 @@ async function conversar(cliente: { id: string; nome: string; negocio?: string }
       if (rg === 'nao') return { status: 'ok', resposta: textoNaoPagou(pg.conta), efeitos: {}, intencao: 'gancho', texto, tokens }
       if (rg === 'sim') baixaDoGancho = pg
     }
+  }
+
+  // /ajuda: lista fixa, sem IA. Vem antes do cadastro, para valer no meio dele (e a pergunta do cadastro volta no fim). Não gasta pergunta em aberto.
+  if (!documento && !anexo && ehComandoAjuda(texto)) {
+    const noCadastro = !!saida.config && saida.config.etapa !== 'novo'
+    const volta = saida.config ? await perguntaViva(cliente.id, saida.config).catch(() => '') : ''
+    return { status: 'ok', resposta: volta ? `${listaDeComandos(nome, noCadastro)}\n\nVoltando pro cadastro: ${volta}` : listaDeComandos(nome, noCadastro), efeitos: {}, intencao: 'ajuda', texto, tokens }
   }
 
   // CONFIGURAR / ajustes: (re)abre a configuração pela conversa, de onde parou (ideia do Arthur, 2026-12-08).
