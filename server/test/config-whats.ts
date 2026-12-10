@@ -144,6 +144,30 @@ await caso('ponta a ponta: confirma o número e configura tudo pela conversa, um
   assert.equal(ia.chamadas.configuracao, 0, 'resposta que o código lê não gasta a IA da configuração')
 })
 
+await caso('CAÇA: conta já configurada que confirma o número de novo (trocou o número no painel) não recomeça o questionário', async () => {
+  semearNova()
+  await confirmar()
+  for (let i = 0; i < 10 && estado()?.etapa !== 'fim'; i++) await fala('pular')
+  assert.equal(estado()?.etapa, 'fim')
+  Object.assign(perfil(), { whats_verificado: false })
+  E.tabelas.verificacoes = [{ user_id: NOVA, codigo: CODIGO, expira_em: '2099-01-01T00:00:00Z' }] // código novo, como depois de trocar o número
+  const r = await confirmar()
+  assert.equal(perfil().whats_verificado, true)
+  assert.doesNotMatch(r, /trabalha com o quê/, r)
+  assert.equal(estado()?.etapa, 'fim')
+})
+await caso('CAÇA: confirmar o número de novo no meio da configuração não zera: segue de onde estava', async () => {
+  semearNova()
+  await confirmar()
+  await fala('sou eletricista')
+  const etapa = estado()?.etapa
+  Object.assign(perfil(), { whats_verificado: false })
+  E.tabelas.verificacoes = [{ user_id: NOVA, codigo: CODIGO, expira_em: '2099-01-01T00:00:00Z' }] // código novo, como depois de trocar o número
+  assert.doesNotMatch(await confirmar(), /trabalha com o quê/)
+  assert.equal(perfil().whats_verificado, true)
+  assert.equal(estado()?.etapa, etapa)
+})
+
 await caso('PULAR em todas as etapas: termina sem gravar nada além do mínimo', async () => {
   semearNova()
   await confirmar()

@@ -38,7 +38,7 @@ const colunaFaltando = (e: { code?: string; message?: string } | null) => !!e &&
 /** A conta veio pelo cadastro novo? (`perfis.onboarding_via = 'whats'`). Sem a coluna ou com a chave desligada: não. */
 export async function veioPeloWhats(userId: string): Promise<boolean> {
   if (!ligado() || semColuna()) return false
-  const { data, error } = await sb.from('perfis').select('onboarding_via').eq('id', userId).maybeSingle()
+  const { data, error } = await sb.from('perfis').select('onboarding_via, onboarding_feito, config_whats').eq('id', userId).maybeSingle()
   if (colunaFaltando(error)) {
     semColunaDesde = Date.now()
     return false
@@ -47,7 +47,10 @@ export async function veioPeloWhats(userId: string): Promise<boolean> {
     console.error('[config] não li onboarding_via:', error.message)
     return false
   }
-  return (data as { onboarding_via?: string | null } | null)?.onboarding_via === 'whats'
+  // Conta já configurada (ou com a configuração começada) que confirma o número de novo, ex.: trocou o número no painel: não recomeça o
+  // questionário do zero. Quem parou no meio retoma com /configurar.
+  const p = data as { onboarding_via?: string | null; onboarding_feito?: boolean | null; config_whats?: unknown } | null
+  return p?.onboarding_via === 'whats' && !p.onboarding_feito && !p.config_whats
 }
 
 /** A configuração em andamento desta conta, ou null (não começou, terminou, chave desligada, sem coluna). Abandonada há 7 dias: encerra. */
