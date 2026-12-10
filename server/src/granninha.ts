@@ -16,6 +16,7 @@ import { ErroIA, MARCA_RETOMAR, recadoDaFalhaIA, valeRetomarIA } from './ia-esta
 import { avisoDeRetirada, categoriaDeNegocio, ehDoNegocio } from './retirada.ts'
 import { faturaDe } from './cartao.ts'
 import { executar, reverter, ultimaComEfeito, ultimasComEfeito, ultimaMensagem, type Efeitos, type Origem } from './executar.ts'
+import { duracaoOgg } from './audio-duracao.ts'
 import { baixarMidia } from './gateway.ts'
 import { ehDoSimulador } from './simulador.ts'
 import { BOLETO, conferir, interpretar, NEGOCIO, opcaoEscolhida, PESSOAL, type Acao, type Contexto, type Opcao } from './interpretar.ts'
@@ -583,6 +584,9 @@ async function conversar(cliente: { id: string; nome: string; negocio?: string }
   if (tipo === 'audio') {
     const m = await baixarMidia(d.fileUrl ?? '')
     const tr = await transcrever(m.buffer, m.mime)
+    // O modelo por token não devolve a duração: medida no arquivo, só para o "minutos de áudio" do admin (fica fora da chamada, então não entra no custo).
+    const seg = tr.uso.audioSeg ? null : duracaoOgg(m.buffer)
+    if (seg) tokens.audioSeg = (tokens.audioSeg ?? 0) + seg
     // Texto mandado junto do áudio na mesma rajada (rajada.ts) chega como legenda e completa a transcrição.
     texto = [tr.texto, (d.caption ?? '').trim()].filter(Boolean).join('\n')
     soma(tr.uso)
