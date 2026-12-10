@@ -389,6 +389,59 @@ export function Resumo() {
 
   return (
     <Pagina titulo="Visão geral" subtitulo={dataExtensa()} controles={controles} heads={heads}>
+      <Cartao g={12} titulo="Saúde da ferramenta">
+        {p ? (
+          <>
+            <div className="saude">
+              <div>
+                <small>WhatsApp da Granninha</small>
+                <b className={conectado ? 'cor-in' : 'cor-out'}>
+                  <i />
+                  {!s ? 'sem sinal' : minutos > 3 ? `sem sinal há ${Math.round(minutos)} min` : conectado ? 'Conectado' : (s.whatsapp_estado ?? 'desconhecido')}
+                </b>
+              </div>
+              <div>
+                <small>Fila de mensagens</small>
+                <b>{s?.fila ?? '–'}</b>
+              </div>
+              <div>
+                <small>Última mensagem</small>
+                <b>{dataHora(p.ultima_mensagem)}</b>
+              </div>
+              <div>
+                <small>Erros nas últimas 24h</small>
+                {p.erros_24h > 0 ? (
+                  <button type="button" onClick={() => setErrosAbertos(!errosAbertos)}>
+                    <b className="cor-out">
+                      <i />
+                      {n(p.erros_24h)} <span className="ver">{errosAbertos ? 'ocultar' : 'ver'}</span>
+                    </b>
+                  </button>
+                ) : (
+                  <b className="cor-in">
+                    <i />0
+                  </b>
+                )}
+              </div>
+            </div>
+            {errosAbertos && (
+              <div className="linhas" style={{ marginTop: 14 }}>
+                {p.ultimos_erros.map((e, k) => (
+                  <div key={k} className="erro-l">
+                    <span>
+                      {dataHora(e.criado_em)} · {e.tipo}
+                    </span>
+                    <span>{e.erro}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </>
+        ) : (
+          <span className="skel" style={{ height: 60 }} />
+        )}
+      </Cartao>
+
       <Cartao g={8} titulo="Precisa de você hoje" nota={acoes.dados ? `${n(total)} contas` : undefined}>
         {acoes.ausente ? (
           <p className="texto-ajuda">Esta lista usa a função admin_acoes, que ainda não foi aplicada no banco. Falta rodar a migration 20261121150000.</p>
@@ -530,59 +583,6 @@ export function Resumo() {
           </>
         ) : (
           <span className="skel" style={{ height: 150 }} />
-        )}
-      </Cartao>
-
-      <Cartao g={12} titulo="Saúde da ferramenta">
-        {p ? (
-          <>
-            <div className="saude">
-              <div>
-                <small>WhatsApp da Granninha</small>
-                <b className={conectado ? 'cor-in' : 'cor-out'}>
-                  <i />
-                  {!s ? 'sem sinal' : minutos > 3 ? `sem sinal há ${Math.round(minutos)} min` : conectado ? 'Conectado' : (s.whatsapp_estado ?? 'desconhecido')}
-                </b>
-              </div>
-              <div>
-                <small>Fila de mensagens</small>
-                <b>{s?.fila ?? '–'}</b>
-              </div>
-              <div>
-                <small>Última mensagem</small>
-                <b>{dataHora(p.ultima_mensagem)}</b>
-              </div>
-              <div>
-                <small>Erros nas últimas 24h</small>
-                {p.erros_24h > 0 ? (
-                  <button type="button" onClick={() => setErrosAbertos(!errosAbertos)}>
-                    <b className="cor-out">
-                      <i />
-                      {n(p.erros_24h)} <span className="ver">{errosAbertos ? 'ocultar' : 'ver'}</span>
-                    </b>
-                  </button>
-                ) : (
-                  <b className="cor-in">
-                    <i />0
-                  </b>
-                )}
-              </div>
-            </div>
-            {errosAbertos && (
-              <div className="linhas" style={{ marginTop: 14 }}>
-                {p.ultimos_erros.map((e, k) => (
-                  <div key={k} className="erro-l">
-                    <span>
-                      {dataHora(e.criado_em)} · {e.tipo}
-                    </span>
-                    <span>{e.erro}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </>
-        ) : (
-          <span className="skel" style={{ height: 60 }} />
         )}
       </Cartao>
 
