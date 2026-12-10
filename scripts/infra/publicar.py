@@ -33,8 +33,7 @@ APPS = {
     "servidor": {"nome": "granninha-servidor-imagem", "url": "https://api-grannamei.amplasoft.me/saude", "ok": (200,)},
     "admin": {"nome": "granninha-admin-imagem", "url": "https://granninha.com.br/admin/", "ok": (200,)},
     "painel": {"nome": "granninha-painel-imagem", "url": "https://granninha.com.br/painel/", "ok": (200,)},
-    # O site está em manutenção desde 2026-11-25: a página de manutenção responde 503 de propósito.
-    "site": {"nome": "granninha-site-imagem", "url": "https://granninha.com.br/robots.txt", "ok": (200,)},
+    "site": {"nome": "granninha-site-imagem", "url": "https://granninha.com.br/", "ok": (200,)},
 }
 
 
