@@ -2600,6 +2600,18 @@ body:has(.folha-fundo) #trk-consent {
   }
 }
 
+/* iPad deitado, iPad Pro e notebook (960 a 1439px): com o menu lateral, três cartões por linha espremiam nome e legenda. Dois por linha; a sobra ímpar ocupa a linha toda. */
+@media (min-width: 960px) and (max-width: 1439px) {
+  .g-4,
+  .g-5,
+  .g-7 {
+    grid-column: span 6 !important;
+  }
+  .g-4 ~ .g-7 {
+    grid-column: span 12 !important;
+  }
+}
+
 @media print {
   .tabbar,
   .lateral,
