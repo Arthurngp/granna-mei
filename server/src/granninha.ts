@@ -30,7 +30,7 @@ import { brl as brlComSinal, contasQueFicaramNegativas, ehPerguntaClara, linhasD
 import { foraDoDisponivel } from './cartao.ts'
 import { confirma, ERROU, MSG, reacaoPara } from './voz.ts'
 import { carteiraDoBanco, textoSaldoLido } from './print-banco.ts'
-import { configAtiva, corrigirSaldoImportado, depoisDaMensagem, iniciar as iniciarConfig, responder as responderConfig, responderPrintSaldo, retomar as retomarConfig, veioPeloWhats } from './config-whats-fluxo.ts'
+import { configAtiva, corrigirSaldoDito, corrigirSaldoImportado, depoisDaMensagem, iniciar as iniciarConfig, responder as responderConfig, responderPrintSaldo, retomar as retomarConfig, veioPeloWhats } from './config-whats-fluxo.ts'
 import { ehConfigurar, respostaClaraDaConfig } from './config-whats.ts'
 import type { EstadoConfig } from './config-whats.ts'
 import { comNova, depois as depoisDaFila, valorSoltoDuvidoso, type ItemFila } from './fila.ts'
@@ -709,6 +709,12 @@ async function conversar(cliente: { id: string; nome: string; negocio?: string }
       saida.consumiu = true
       return { status: 'ok', resposta: rt, efeitos: {}, intencao: 'config', texto, tokens }
     }
+  }
+
+  // "meu saldo na verdade é 3,80" fora do cadastro: acerta o saldo como o /configurar faz.
+  if (!saida.config && !documento && !anexo && !(pend?.tipo && fresco) && !baixaDoGancho) {
+    const cs = await corrigirSaldoDito(cliente.id, texto).catch((e) => (console.error('[config] saldo dito:', (e as Error).message.slice(0, 200)), null))
+    if (cs) return { status: 'ok', resposta: cs, efeitos: {}, intencao: 'config', texto, tokens }
   }
 
   // Cadastro em andamento e a resposta é clara para ELE ("nubank", "400"), não para a pergunta de lançamento aberta: antes "nubank" virava "não sei

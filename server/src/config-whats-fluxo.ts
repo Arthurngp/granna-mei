@@ -287,6 +287,14 @@ async function ajustar(userId: string, e: EstadoConfig, t: string, seguindo = fa
   return { tratou: true, resposta: `Pronto, ${artigo(c.nome)} agora está com ${real(v)}. Antes eu tinha ${real(antes)} ${naConta(c.nome)}.` }
 }
 
+/** "meu saldo na verdade é 3,80": correção de saldo dita fora do cadastro e do /configurar (conversa real, 2026-12-10: caía em "não sei te ajudar"). */
+const SALDO_CERTO = /\bsaldo\b.*\b(na verdade|o certo|correto|certinho|errad\w*|corrig\w*|acert\w*)\b|\b(na verdade|o certo|correto|errad\w*|corrig\w*|acert\w*)\b.*\bsaldo\b/
+export async function corrigirSaldoDito(userId: string, texto: string): Promise<string | null> {
+  if (!ligado() || semColuna() || !SALDO_CERTO.test(norm(texto)) || (valorNaFrase(texto) === null && !ehZerado(texto))) return null
+  const r = await ajustar(userId, { etapa: 'novo', ajuste: 'saldo', em: agoraIso(), voltas: 0 }, texto)
+  return r.tratou ? r.resposta : null
+}
+
 const blocoDe = (e: EstadoConfig): Bloco | null =>
   e.etapa === 'saldo' ? (e.grupo ?? 'banco')
   : e.etapa === 'banco' || e.etapa === 'mais_banco' || e.etapa === 'banco_confirma' || e.etapa === 'principal' ? 'banco'
@@ -383,7 +391,8 @@ async function registrarContas(userId: string, e: EstadoConfig, ditas: ContaDita
   let bancos = e.bancos ?? 0
   const nomes = new Map<string, string>()
   for (const d of ditas) {
-    const c = await porBanco(userId, d.nome, d.tipo)
+    // XP é corretora: o dinheiro de lá é investimento, fora do caixa (conversa real, 2026-12-10: virava banco e candidata a principal).
+    const c = await porBanco(userId, d.nome, d.tipo === 'banco' && d.nome === 'XP' ? 'investimento' : d.tipo)
     nomes.set(c.id, c.nome)
     bancos++
     const ja = saldoFixado[c.id]
@@ -580,8 +589,17 @@ export async function responder(userId: string, e: EstadoConfig, texto: string):
         const atual = pool.find((c) => c.padrao)
         return { tratou: true, resposta: await seguir(atual ? `Beleza, fica ${artigo(atual.nome)}. ${SOBRE_PRINCIPAL(atual.nome)}` : '') }
       }
-      if (pareceLancamento(t) || pareceDuvida(t) || (despedidaDe(t) && !ehSim(t))) return NAO_TRATOU
       const c = contaCitada(pool, t)
+      // Respondeu já a próxima coisa ("tenho 50 em espécie", "caixinha do nubank 300"): fica a principal de agora e a mensagem segue
+      // para a pergunta seguinte (conversa real, 2026-12-10: virava lançamento "caiu em qual conta?").
+      if (!c && (ehEspecie(t) || lerReserva(t))) {
+        const atual = pool.find((x) => x.padrao)
+        const prox: EstadoConfig = { ...e, etapa: 'reserva', em: agoraIso(), voltas: 0 }
+        await gravar(userId, prox)
+        const r = await responder(userId, prox, t)
+        return r.tratou && atual ? { ...r, resposta: juntar(`Deixei ${artigo(atual.nome)} como principal. ${SOBRE_PRINCIPAL(atual.nome)}`, r.resposta) } : r
+      }
+      if (pareceLancamento(t) || pareceDuvida(t) || (despedidaDe(t) && !ehSim(t))) return NAO_TRATOU
       if (!c) return nomeDoBanco(t) ? { tratou: true, resposta: `Não achei essa conta aqui. ${await perguntaViva(userId, e)}` } : NAO_TRATOU
       await porPrincipal(userId, c.id)
       return { tratou: true, resposta: await seguir(`Fechado, ${artigo(c.nome)} é a sua principal. ${SOBRE_PRINCIPAL(c.nome)}`) }
