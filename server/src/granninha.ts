@@ -7,7 +7,7 @@ import { chaveBanco, cruzarComprovante, titularEhDono } from './cruzar.ts'
 import { contextoIA } from './ia-config.ts'
 import { temNumeroDeValor, valorConfere } from './numeros.ts'
 import { acessoDe, cadastrosPendentesDoNumero, chaveDoNumero, clientePorNumero, contextoDe, falhou, formatarNumero, historicoRecente, sb, silenciarLembretes, usoDoMes } from './banco.ts'
-import { ehAssuntoDaConta, ehComandoAjuda, ehPedidoDeAjuda, listaDeComandos, responderAjuda } from './ajuda.ts'
+import { ehAssuntoDaConta, ehComandoAjuda, ehComandoDesfazer, ehComandoDuvidas, ehComandoPainel, ehPedidoDeAjuda, ehPronto, ENTRA_DUVIDAS, fraseDoComando, listaDeComandos, modoDuvidas, responderAjuda, RODAPE_DUVIDAS, SAI_DUVIDAS, saiDoModoDuvidas } from './ajuda.ts'
 import { dataImpossivel, desfazerOutro, ehApagarTudo, largarPergunta, reclamacao, respostaBaixa, textoParaMostrar, valorSozinho, verboSozinho } from './atalhos.ts'
 import { despedidaDe, ehCumprimento, RESPOSTA_DESPEDIDA } from './despedida.ts'
 import { AVISO_PERTO_DO_LIMITE, limiteDeMidias, limiteDoCliente, TEXTO_LIMITE_LANCAMENTOS, TEXTO_LIMITE_MIDIAS } from './limite.ts'
@@ -706,11 +706,38 @@ async function conversar(cliente: { id: string; nome: string; negocio?: string }
     }
   }
 
-  // /ajuda: lista fixa, sem IA. Vem antes do cadastro, para valer no meio dele (e a pergunta do cadastro volta no fim). Não gasta pergunta em aberto.
-  if (!documento && !anexo && ehComandoAjuda(texto)) {
-    const noCadastro = !!saida.config && saida.config.etapa !== 'novo'
-    const volta = saida.config ? await perguntaViva(cliente.id, saida.config).catch(() => '') : ''
-    return { status: 'ok', resposta: volta ? `${listaDeComandos(nome, noCadastro)}\n\nVoltando pro cadastro: ${volta}` : listaDeComandos(nome, noCadastro), efeitos: {}, intencao: 'ajuda', texto, tokens }
+  // Comandos de barra (/ajuda, /saldo, /hoje, /mes, /vencimentos, /fixas, /painel) e o modo /duvidas: respondem por código, antes do cadastro e de
+  // pergunta em aberto, sem gastar nenhuma das duas. No cadastro, a pergunta dele volta no fim (pedido do Arthur, 2026-12-10).
+  if (documento || anexo) modoDuvidas.sair(cliente.id)
+  else {
+    const voltar = async (r: string) => {
+      const v = saida.config ? await perguntaViva(cliente.id, saida.config).catch(() => '') : ''
+      return v ? `${r}\n\nVoltando pro cadastro: ${v}` : r
+    }
+    if (ehComandoAjuda(texto)) return { status: 'ok', resposta: await voltar(listaDeComandos(nome, !!saida.config && saida.config.etapa !== 'novo')), efeitos: {}, intencao: 'ajuda', texto, tokens }
+    const frase = fraseDoComando(texto)
+    const consulta = frase ? reconhecer(frase, hoje) : null
+    if (consulta) return { status: 'ok', resposta: await voltar(responderConsulta(consulta, await carregarBase(cliente.id), hoje)), efeitos: {}, intencao: 'pergunta', texto, tokens }
+    if (ehComandoPainel(texto)) return { status: 'ok', resposta: await voltar(`Seu painel: ${PAINEL()}`), efeitos: {}, intencao: 'ajuda', texto, tokens }
+    if (ehComandoDuvidas(texto)) {
+      modoDuvidas.entrar(cliente.id)
+      return { status: 'ok', resposta: ENTRA_DUVIDAS, efeitos: {}, intencao: 'ajuda', texto, tokens }
+    }
+    if (modoDuvidas.ativo(cliente.id)) {
+      if (ehPronto(texto)) {
+        modoDuvidas.sair(cliente.id)
+        return { status: 'ok', resposta: await voltar(SAI_DUVIDAS), efeitos: {}, intencao: 'ajuda', texto, tokens }
+      }
+      if (saiDoModoDuvidas(texto)) modoDuvidas.sair(cliente.id)
+      else {
+        modoDuvidas.entrar(cliente.id)
+        const a = await responderAjuda(texto, nome, (await contextoDe(cliente.id, hoje)).historico)
+        if (a.uso) soma(a.uso)
+        return { status: 'ok', resposta: `${a.texto}\n\n${RODAPE_DUVIDAS}`, efeitos: {}, intencao: 'ajuda', texto, tokens }
+      }
+    }
+    // /desfazer é o DESFAZER de sempre.
+    if (ehComandoDesfazer(texto)) texto = 'desfazer'
   }
 
   // CONFIGURAR / ajustes: (re)abre a configuração pela conversa, de onde parou (ideia do Arthur, 2026-12-08).

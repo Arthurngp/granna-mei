@@ -40,9 +40,12 @@ O QUE ELA AINDA NÃO FAZ (não prometa)
 - Preço, plano e cancelamento ficam no painel, em Ajustes, na tela Assinatura (botão Cancelar assinatura). Para excluir a conta e os dados: no painel, em Ajustes, "Excluir minha conta". Trocar o número do WhatsApp também é no painel, em Ajustes.
 
 COMANDOS (a pessoa manda a palavra sozinha)
+- /saldo, /hoje, /mes, /vencimentos e /fixas: respondem na hora o saldo de cada conta, o que entrou e saiu hoje, o mês até agora, o que vence em 7 dias e as contas de todo mês.
 - /configurar: cadastra ou muda banco, caixinha, cartão, conta de todo mês e a conta principal.
+- /duvidas: modo tira-dúvidas, em que nada vira anotação até a pessoa mandar PRONTO.
+- /painel: manda o link do painel.
 - /editar: corrige o que foi anotado no cadastro, só enquanto ele não terminou.
-- DESFAZER: apaga a última coisa anotada.
+- DESFAZER ou /desfazer: apaga a última coisa anotada.
 - SAIR: para os lembretes para usar a Granninha.
 - /ajuda: manda a lista do que ela faz e dos comandos.
 
@@ -73,6 +76,43 @@ ${MANUAL}`
 /** "/ajuda", "ajuda", "menu", "comandos": a lista fixa do que ela faz e dos comandos, sem IA (pedido do Arthur, 2026-12-10). */
 export const ehComandoAjuda = (texto: string) => texto.length <= 40 && /^(ajuda|menu|comandos?|help|(quais )?(sao )?(os )?comandos|lista de comandos)$/.test(norm(texto))
 
+/** Comando de barra que vira a pergunta que a Granninha já responde por código ("/saldo" → "saldo"). Só com a barra: a palavra solta segue o caminho de sempre. */
+const CONSULTA_DO_COMANDO: [RegExp, string][] = [
+  [/^saldos?$/, 'saldo'],
+  [/^hoje$/, 'quanto entrou e saiu hoje'],
+  [/^(mes|resumo)$/, 'quanto entrou e saiu esse mês'],
+  [/^(vencimentos?|vence|contas a pagar)$/, 'o que vence nos próximos 7 dias'],
+  [/^(fixas?|contas fixas)$/, 'quais as contas fixas'],
+]
+export function fraseDoComando(texto: string): string | null {
+  const t = texto.trim()
+  if (!t.startsWith('/') || t.length > 30) return null
+  const n = norm(t)
+  return CONSULTA_DO_COMANDO.find(([re]) => re.test(n))?.[1] ?? null
+}
+export const ehComandoPainel = (texto: string) => /^\/\s*painel$/i.test(texto.trim())
+export const ehComandoDesfazer = (texto: string) => /^\/\s*desfaz(er)?$/i.test(texto.trim())
+
+/** Modo tira-dúvidas (/duvidas): cada mensagem vira pergunta de uso, nada é anotado. Sai com PRONTO, sozinho após 15 min parado, ou quando chega algo para anotar. */
+export const ehComandoDuvidas = (texto: string) => /^\/?\s*(duvidas?|tira duvidas?|tirar duvidas?|modo duvidas?)$/.test(norm(texto.replace(/^\s*\//, '')))
+export const ehPronto = (texto: string) => /^\/?(pronto|acabou|acabei|terminei|chega|fim|sair do modo( duvidas?)?|pode voltar|voltar a anotar)$/.test(norm(texto))
+/** Mensagem que é para anotar ou mexer na conta, não dúvida: sai do modo e segue o caminho normal (nada de lançamento perdido). */
+export const saiDoModoDuvidas = (texto: string) => {
+  const t = norm(texto)
+  return (FEZ_ALGO.test(t) && /\d/.test(t)) || /^(desfazer|desfaz|desfaca|configurar|onboarding|ajustes)$/.test(t)
+}
+// shortcut: o modo vive na memória do processo; um deploy no meio só encerra o modo (a próxima mensagem segue o caminho normal). Se precisar sobreviver a deploy, guardar em conversas.
+const MODO_DUVIDAS = new Map<string, number>()
+const MODO_MS = 15 * 60_000
+export const modoDuvidas = {
+  entrar: (id: string) => void MODO_DUVIDAS.set(id, Date.now() + MODO_MS),
+  ativo: (id: string) => (MODO_DUVIDAS.get(id) ?? 0) > Date.now(),
+  sair: (id: string) => void MODO_DUVIDAS.delete(id),
+}
+export const ENTRA_DUVIDAS = 'Bora! Pode me perguntar qualquer coisa sobre como me usar. Enquanto a gente conversa, nada do que você mandar vira anotação. Quando acabar, manda PRONTO.'
+export const RODAPE_DUVIDAS = '(Pra voltar a anotar, manda PRONTO.)'
+export const SAI_DUVIDAS = 'Fechou, voltei a anotar. Pode mandar o que entrou ou saiu.'
+
 /** A lista do /ajuda. `noCadastro`: o /editar só existe enquanto o cadastro pela conversa não acabou. */
 export function listaDeComandos(nome: string | null, noCadastro = false): string {
   const primeiro = nome ? nome.trim().split(/\s+/)[0].slice(0, 30) : ''
@@ -86,13 +126,20 @@ export function listaDeComandos(nome: string | null, noCadastro = false): string
     'Respondo quanto sobrou, o que vence e quanto falta pro limite do MEI',
     '',
     'Comandos',
+    '/saldo: quanto tem em cada conta',
+    '/hoje: o que entrou e saiu hoje',
+    '/mes: como tá o mês até agora',
+    '/vencimentos: o que vence nos próximos 7 dias',
+    '/fixas: suas contas de todo mês',
     '/configurar: cadastra ou muda banco, caixinha, cartão, conta de todo mês e a conta principal',
     ...(noCadastro ? ['/editar: corrige o que eu anotei no cadastro (vale até ele terminar)'] : []),
-    'DESFAZER: apaga a última coisa que eu anotei',
+    '/duvidas: tira-dúvidas, pra me perguntar como usar sem anotar nada',
+    '/desfazer: apaga a última coisa que eu anotei',
+    '/painel: o link do painel',
     'SAIR: paro de te mandar lembrete pra usar a Granninha',
     '/ajuda: mostra esta lista',
     '',
-    `Pra anotar não precisa de comando: manda "recebi 150 da Juliana no pix" que eu entendo. Painel: ${PAINEL()}`,
+    'Pra anotar não precisa de comando: manda "recebi 150 da Juliana no pix" que eu entendo.',
   ].join('\n')
 }
 
