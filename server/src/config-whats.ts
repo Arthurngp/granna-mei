@@ -175,7 +175,7 @@ export function comValorExato(texto: string, v: number | null): string {
 /** "não quero configurar agora", "depois eu vejo isso", "tô sem tempo": para a configuração inteira, não só a pergunta. */
 export const ehAdiar = (t: string) => /\b(nao quero (configurar|cadastrar|responder|fazer isso|fazer agora)|(configur|cadastr|termin)\w* (depois|mais tarde|outra hora|outro dia)|depois eu (vejo|configuro|faco|termino|respondo|continuo)|(to|estou|tou) sem tempo|agora nao (da|posso|consigo))\b/.test(norm(t)) || /^(cancelar|cancela|parar|para|chega|quero parar|quero sair|nao quero mais|sair do cadastro)$/.test(norm(t))
 /** Pedido para (re)abrir a configuração pela conversa: CONFIGURAR, /ajustes, /configurações. */
-export const ehConfigurar = (t: string) => /^\/?(configurar|configuracao|configuracoes|ajustes|ajustar|terminar (a )?configuracao|terminar (o )?cadastro)$/.test(norm(t.replace(/^\//, '')))
+export const ehConfigurar = (t: string) => /^\/?(configurar|configuracao|configuracoes|onboarding|ajustes|ajustar|terminar (a )?configuracao|terminar (o )?cadastro)$/.test(norm(t.replace(/^\//, '')))
 /**
  * "não tenho mais conta nem caixinha", "não tenho cartão e não quero o DAS": um não que cobre mais de uma pergunta (caça a erros, 2026-12-09: o
  * primeiro criava a "Caixinha Caixa"). Devolve as etapas negadas (2 ou mais), ou null.

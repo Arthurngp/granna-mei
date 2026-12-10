@@ -11,7 +11,8 @@
 import assert from 'node:assert/strict'
 import { acao, acoes, caso, E, fim, ia, lancsU1, msg, NUM, SEM_ACAO } from './_falsos.ts'
 
-const { ehPedidoDeAjuda, MANUAL, ajudaFixa, ehComandoAjuda } = await import('../src/ajuda.ts')
+const { ehPedidoDeAjuda, MANUAL, ajudaFixa, ehComandoAjuda, modoDuvidas, fraseDoComando } = await import('../src/ajuda.ts')
+const { ehConfigurar } = await import('../src/config-whats.ts')
 
 const AJUDA_IA = { ...SEM_ACAO, intencao: 'ajuda' }
 
@@ -31,13 +32,53 @@ await caso('/ajuda, ajuda, menu e comandos: lista fixa do que ela faz e dos coma
   for (const f of ['/ajuda', 'ajuda', 'AJUDA!', 'Menu', '/comandos', 'quais são os comandos?']) {
     const r = await msg(f)
     assert.match(r, /^Arthur, aqui vai o que eu faço e os comandos/, `"${f}" devia receber a lista`)
-    for (const c of ['/configurar', 'DESFAZER', 'SAIR', '/ajuda']) assert.ok(r.includes(c), `"${f}": falta ${c}`)
+    for (const c of ['/configurar', '/desfazer', 'SAIR', '/ajuda']) assert.ok(r.includes(c), `"${f}": falta ${c}`)
     assert.doesNotMatch(r, /\/editar/, 'fora do cadastro o /editar não existe')
-    assert.match(r, /https:\/\/granninha\.amplasoft\.me\/painel/)
   }
   assert.equal(ia.chamadas.ajuda + ia.chamadas.interpretacao, 0, 'nenhuma IA')
   for (const f of ['recebi 200 de ajuda de custo', 'o que você faz?', 'menu do restaurante 40']) assert.equal(ehComandoAjuda(f), false, f)
   assert.match(MANUAL, /\/configurar[\s\S]*DESFAZER[\s\S]*SAIR[\s\S]*\/ajuda/, 'a IA da ajuda também conhece os comandos')
+})
+
+await caso('/saldo, /hoje, /mes, /vencimentos e /fixas: a mesma resposta da pergunta escrita, sem IA', async () => {
+  const pares: [string, string][] = [['/saldo', 'saldo'], ['/hoje', 'quanto entrou e saiu hoje'], ['/mes', 'quanto entrou e saiu esse mês'], ['/fixas', 'quais as contas fixas']]
+  for (const [cmd, frase] of pares) assert.equal(await msg(cmd), await msg(frase), `${cmd} devia responder igual a "${frase}"`)
+  assert.match(await msg('/vencimentos'), /Próximos 7 dias, dia a dia:\nsex 11\/12: Joana R\$ 300,00 \(a receber\)/)
+  assert.equal(ia.chamadas.ajuda + ia.chamadas.interpretacao, 0, 'nenhuma IA')
+  assert.match(await msg('/painel'), /^Seu painel: https:\/\/granninha\.amplasoft\.me\/painel$/)
+  assert.equal(fraseDoComando('saldo'), null, 'sem barra segue o caminho de sempre')
+  assert.equal(fraseDoComando('/mês'), 'quanto entrou e saiu esse mês')
+  assert.ok(ehConfigurar('/onboarding'), '/onboarding é o /configurar')
+  const lista = await msg('/ajuda')
+  for (const c of ['/saldo', '/hoje', '/mes', '/vencimentos', '/fixas', '/duvidas', '/desfazer', '/painel']) assert.ok(lista.includes(c), `a lista cita ${c}`)
+})
+
+await caso('/desfazer é o DESFAZER', async () => {
+  ia.regras = [[/luz/, acoes(acao({ valor: 89, descricao: 'Luz' }))], [/desfazer/, { ...SEM_ACAO, intencao: 'desfazer' }]]
+  await msg('paguei 89 de luz')
+  assert.equal(lancsU1().length, 1)
+  assert.match(await msg('/desfazer'), /desfiz/)
+  assert.equal(lancsU1().length, 0)
+})
+
+await caso('PEDIDO DO ARTHUR (2026-12-10): /duvidas liga o tira-dúvidas; nada vira anotação; PRONTO volta; valor para anotar sai do modo e anota', async () => {
+  ia.regras = [[/luz/, acoes(acao({ valor: 50, descricao: 'Luz' }))], [/gás/, acoes(acao({ valor: 90, descricao: 'Gás' }))]]
+  assert.match(await msg('/dúvidas'), /^Bora! .*PRONTO/)
+  for (const f of ['como lanço uma parcela?', 'e conta de luz?', 'quanto custa?', 'ok']) {
+    const r = await msg(f)
+    assert.match(r, /Granninha[\s\S]*\(Pra voltar a anotar, manda PRONTO\.\)$/, `"${f}" respondida pela ajuda, com o rodapé`)
+  }
+  assert.equal(ia.chamadas.interpretacao, 0, 'nada passou pela leitura de lançamento')
+  assert.equal(ia.chamadas.ajuda, 4)
+  assert.equal(lancsU1().length, 0)
+  assert.match(await msg('pronto'), /^Fechou, voltei a anotar/)
+  await msg('paguei 50 de luz')
+  assert.equal(lancsU1().length, 1, 'fora do modo, anota normal')
+  // Esqueceu de sair e mandou um gasto: sai do modo e anota, nada se perde.
+  await msg('/duvidas')
+  await msg('paguei 90 de gás')
+  assert.equal(lancsU1().length, 2, 'o gasto no meio do modo foi anotado')
+  assert.equal(modoDuvidas.ativo('u-1'), false, 'e o modo acabou')
 })
 
 await caso('frase de registro com a palavra "ajuda" NÃO é pedido de ajuda', async () => {
