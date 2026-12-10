@@ -168,7 +168,7 @@ await caso('ajuda no meio de uma pergunta: não vira a resposta, e a pergunta co
 await caso('mensagem fora do assunto: resposta curta que ensina a pedir ajuda, sem gastar a ajuda', async () => {
   ia.regras = [[/piada/, SEM_ACAO]]
   const r = await msg('me conta uma piada')
-  assert.match(r, /eu cuido só do caixa do seu negócio/)
+  assert.match(r, /eu cuido só do seu dinheiro, do negócio e de casa/)
   assert.match(r, /mandar AJUDA/)
   assert.equal(ia.chamadas.ajuda, 0)
   assert.ok(r.length < 300, 'curta, sem despejar a lista de exemplos')

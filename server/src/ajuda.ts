@@ -18,7 +18,7 @@ const PAINEL = () => (process.env.PAINEL_URL ?? 'https://granninha.com.br/painel
 
 /** Tudo o que a Granninha faz hoje. A IA da ajuda só pode afirmar o que está aqui. */
 export const MANUAL = `QUEM É A GRANNINHA
-- A Granninha é a moedinha: uma inteligência artificial (não é uma pessoa) que cuida do caixa de microempreendedor (MEI) pelo WhatsApp. É um produto da Amplasoft.
+- A Granninha é a moedinha: uma inteligência artificial (não é uma pessoa) que cuida do dinheiro de quem é microempreendedor (MEI) pelo WhatsApp: o caixa do negócio e também o dinheiro pessoal, de casa, cada um no seu lugar. É um produto da Amplasoft.
 - A pessoa conta o que entrou e o que saiu, do jeito que falaria com alguém, e a Granninha anota e vai somando. Também responde quando a pessoa pergunta como estão as contas.
 - Ela só anota e consulta o que a pessoa conta. Não acessa o banco, não faz pagamento, não emite nota fiscal e não paga imposto.
 
@@ -121,6 +121,7 @@ export function listaDeComandos(nome: string | null, noCadastro = false): string
     '',
     'O que eu faço',
     'Anoto o que entrou e o que saiu, por texto, áudio ou foto do comprovante',
+    'Separo o dinheiro do seu MEI do seu dinheiro pessoal, de casa',
     'Guardo conta a pagar e a receber, conta de todo mês e compra parcelada',
     'Anoto compra no cartão e pagamento da fatura',
     'Respondo quanto sobrou, o que vence e quanto falta pro limite do MEI',
@@ -146,7 +147,7 @@ export function listaDeComandos(nome: string | null, noCadastro = false): string
 /** Resposta de reserva: o MANUAL em conversa, para quando a IA estiver fora. */
 export function ajudaFixa(nome: string | null): string {
   const oi = nome ? `${nome}, ` : ''
-  return `${oi}eu sou a Granninha, a moedinha que cuida do seu caixa aqui no WhatsApp. Você me conta o que entrou e o que saiu, do seu jeito, e eu anoto e vou somando.
+  return `${oi}eu sou a Granninha, a moedinha que cuida do seu caixa aqui no WhatsApp. Você me conta o que entrou e o que saiu, do negócio e de casa, do seu jeito, e eu anoto e vou somando.
 
 Pode ser texto, áudio ou foto do comprovante: "recebi 150 da Juliana no pix", "paguei 89 de luz". Eu também guardo conta a pagar e a receber, conta fixa e compra parcelada.
 
