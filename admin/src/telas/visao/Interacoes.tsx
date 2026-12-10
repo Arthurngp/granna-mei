@@ -91,7 +91,7 @@ export function Interacoes() {
         { rotulo: 'Mensagens recebidas', valor: n(recebidas), nota: `${n(Math.round(recebidas / Math.max(1, ds.length)))} por dia em média`, spark: ds.map((d) => d.recebidas) },
         { rotulo: 'Mensagens enviadas', valor: n(enviadas), nota: `${n(t('respondidas'))} respostas · ${n(t('avisos'))} avisos` },
         { rotulo: 'Reagidas', valor: n(t('reagidas')), nota: `${pct(t('reagidas'), recebidas)} das recebidas ganharam reação` },
-        { rotulo: 'Áudio recebido', valor: minutos(t('audio_seg')), nota: `${n(t('audio'))} áudios · ${n(t('audios_lidos'))} transcritos` },
+        { rotulo: 'Áudio recebido', valor: t('audio_seg') || !t('audio') ? minutos(t('audio_seg')) : '–', nota: `${n(t('audio'))} áudios · ${n(t('audios_lidos'))} transcritos` },
         { rotulo: 'Custo de IA', valor: reais(custoTotal), nota: `${reais(custoTotal / Math.max(1, recebidas))} por mensagem`, para: 'custo' },
       ]
     : undefined
@@ -141,7 +141,7 @@ export function Interacoes() {
             {dados ? <AreaDia nome="Mensagens reagidas por dia" valores={ds.map((d) => d.reagidas)} rotulos={rot} titulos={tit} formato={(v) => `${n(v)} reagidas`} formatoCurto={(v) => n(Math.round(v))} extra={(i) => [`de ${n(ds[i].recebidas)} recebidas (${pct(ds[i].reagidas, ds[i].recebidas)})`]} /> : skel(200)}
           </Cartao>
 
-          <Cartao g={6} titulo="Minutos de áudio por dia">
+          <Cartao g={6} titulo="Minutos de áudio por dia" nota="duração medida desde 10/12">
             {dados ? (
               <AreaDia
                 nome="Minutos de áudio recebidos por dia"

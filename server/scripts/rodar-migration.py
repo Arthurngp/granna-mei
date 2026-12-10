@@ -8,6 +8,8 @@ Arthur, pelo terminal (a sessão de IA não aplica DDL em produção).
     /usr/bin/python3 -I server/scripts/rodar-migration.py --aplicar oferta
     /usr/bin/python3 -I server/scripts/rodar-migration.py --aplicar avisos
 
+  interacoes 20261210130000_admin_interacoes.sql   aba Interações do admin: função só de leitura admin_interacoes (volume por tipo, enviadas, reagidas,
+          áudio e documento lidos, minutos e custo por métrica), travada por eh_admin(). Nenhuma tabela ou linha muda. Compatível com tudo que está no ar.
   segexclusao 20261126030000_seguranca_exclusao_codigo.sql   auditoria de 26/11: o cliente não consegue mais antecipar a própria exclusão (qualquer pedido vira hoje + 30 dias;
           cancelar continua livre) e o código de confirmação do WhatsApp passa a vir do gerador forte. Troca 2 funções, mesma
           assinatura; nenhuma linha muda. Compatível com o painel, o servidor e o admin atuais.
@@ -102,9 +104,17 @@ MIGRATIONS = {
     "segexclusao": "20261126030000_seguranca_exclusao_codigo.sql",
     "configia": "20261124140000_config_ia.sql",
     "iaanthropic": "20261124150000_ia_chaves_anthropic.sql",
+    "interacoes": "20261210130000_admin_interacoes.sql",
 }
 # O que olhar antes e depois de cada uma.
 CONFERE = {
+    # A função da aba Interações existe? Quem pode chamá-la (anon tem que ficar de fora)? Só leitura.
+    "interacoes": """select
+        (select count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname='admin_interacoes') as funcao,
+        (select count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname='admin_interacoes'
+           and has_function_privilege('anon', p.oid, 'execute')) as anon_executa,
+        (select count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname='admin_interacoes'
+           and has_function_privilege('authenticated', p.oid, 'execute')) as logado_executa""",
     # A trava do prazo de exclusão e o gerador forte do código estão no banco? E quantos pedidos de exclusão há hoje (só leitura).
     "segexclusao": """select
         (select count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname='perfil_antes_de_mudar'

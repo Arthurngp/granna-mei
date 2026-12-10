@@ -107,7 +107,8 @@ export function CustoIA() {
       foto: leitura.foto,
       pdf: leitura.pdf,
       saida: custoReais({ ...soTokens(tot), entrada: 0, audio_tokens: 0, audio_seg: 0 }),
-      audio: custoReais({ ...soTokens(tot), entrada: 0, saida: 0 }),
+      // Desde 10/12 o áudio cobrado por token também grava a duração (só para o admin): com token, o minuto não soma de novo.
+      audio: custoReais({ ...soTokens(tot), entrada: 0, saida: 0, audio_seg: tot.audio_tokens > 0 ? 0 : tot.audio_seg }),
     }
     const [ano, mes] = sel === '30d' ? [0, 0] : sel.split('-').map(Number)
     const diasMes = sel === '30d' ? 0 : new Date(Date.UTC(ano, mes, 0)).getUTCDate()
