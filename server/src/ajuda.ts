@@ -39,6 +39,13 @@ O QUE ELA AINDA NÃO FAZ (não prometa)
 - Não conecta com banco, não gera nota fiscal, não paga boleto.
 - Preço, plano e cancelamento ficam no painel, em Ajustes, na tela Assinatura (botão Cancelar assinatura). Para excluir a conta e os dados: no painel, em Ajustes, "Excluir minha conta". Trocar o número do WhatsApp também é no painel, em Ajustes.
 
+COMANDOS (a pessoa manda a palavra sozinha)
+- /configurar: cadastra ou muda banco, caixinha, cartão, conta de todo mês e a conta principal.
+- /editar: corrige o que foi anotado no cadastro, só enquanto ele não terminou.
+- DESFAZER: apaga a última coisa anotada.
+- SAIR: para os lembretes para usar a Granninha.
+- /ajuda: manda a lista do que ela faz e dos comandos.
+
 COMO COMEÇAR
 - Basta mandar uma mensagem do dia a dia, como "recebi 80 de um corte no pix". Não precisa de comando nem formato certo.
 - Para ver os números, perguntar ("quanto sobrou esse mês?").`
@@ -62,6 +69,32 @@ A pessoa pediu ajuda, quer saber o que você faz ou tem uma dúvida de uso. Resp
 ${REGRA_DADO}
 
 ${MANUAL}`
+
+/** "/ajuda", "ajuda", "menu", "comandos": a lista fixa do que ela faz e dos comandos, sem IA (pedido do Arthur, 2026-12-10). */
+export const ehComandoAjuda = (texto: string) => texto.length <= 40 && /^(ajuda|menu|comandos?|help|(quais )?(sao )?(os )?comandos|lista de comandos)$/.test(norm(texto))
+
+/** A lista do /ajuda. `noCadastro`: o /editar só existe enquanto o cadastro pela conversa não acabou. */
+export function listaDeComandos(nome: string | null, noCadastro = false): string {
+  const primeiro = nome ? nome.trim().split(/\s+/)[0].slice(0, 30) : ''
+  return [
+    `${primeiro ? `${primeiro}, aqui` : 'Aqui'} vai o que eu faço e os comandos que você pode mandar.`,
+    '',
+    'O que eu faço',
+    'Anoto o que entrou e o que saiu, por texto, áudio ou foto do comprovante',
+    'Guardo conta a pagar e a receber, conta de todo mês e compra parcelada',
+    'Anoto compra no cartão e pagamento da fatura',
+    'Respondo quanto sobrou, o que vence e quanto falta pro limite do MEI',
+    '',
+    'Comandos',
+    '/configurar: cadastra ou muda banco, caixinha, cartão, conta de todo mês e a conta principal',
+    ...(noCadastro ? ['/editar: corrige o que eu anotei no cadastro (vale até ele terminar)'] : []),
+    'DESFAZER: apaga a última coisa que eu anotei',
+    'SAIR: paro de te mandar lembrete pra usar a Granninha',
+    '/ajuda: mostra esta lista',
+    '',
+    `Pra anotar não precisa de comando: manda "recebi 150 da Juliana no pix" que eu entendo. Painel: ${PAINEL()}`,
+  ].join('\n')
+}
 
 /** Resposta de reserva: o MANUAL em conversa, para quando a IA estiver fora. */
 export function ajudaFixa(nome: string | null): string {

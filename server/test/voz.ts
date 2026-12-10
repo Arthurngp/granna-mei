@@ -91,7 +91,7 @@ await caso('a IA de perguntas carrega a voz e sabe oferecer o próximo passo no 
 })
 
 await caso('a IA da ajuda carrega a mesma voz', async () => {
-  await msg('ajuda')
+  await msg('o que você faz')
   assert.match(ia.ultimaAjuda.sistema, /QUEM FALA/)
   assert.match(ia.ultimaAjuda.sistema, /a moedinha/)
   assert.match(ia.ultimaAjuda.sistema, /Nenhum emoji/)
