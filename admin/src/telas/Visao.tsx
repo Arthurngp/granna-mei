@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from 'react'
 import { Ativacao } from './visao/Ativacao'
 import { CustoIA } from './visao/CustoIA'
+import { Interacoes } from './visao/Interacoes'
 import { SUBS, VisaoCtx, type SubAba } from './visao/layout'
 import { Publico } from './visao/Publico'
 import { Receita } from './visao/Receita'
@@ -39,6 +40,7 @@ export function Visao() {
     <VisaoCtx.Provider value={valor}>
       {sub === 'resumo' && <Resumo />}
       {sub === 'custo' && <CustoIA />}
+      {sub === 'interacoes' && <Interacoes />}
       {sub === 'ativacao' && <Ativacao />}
       {sub === 'retencao' && <Retencao />}
       {sub === 'trafego' && <Trafego />}

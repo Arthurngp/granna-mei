@@ -175,3 +175,98 @@ export function AreaDia({ valores, anterior, rotulos, titulos, formato, formatoC
     </div>
   )
 }
+
+export interface SerieBarra {
+  nome: string
+  cor: string
+  valores: number[]
+}
+
+/**
+ * Barras empilhadas por dia (ou hora): uma cor por série, 2 px de respiro entre os pedaços, ponta de cima arredondada.
+ * Toque ou passe o mouse numa coluna para ver o detalhe dela.
+ */
+export function BarrasDia({ series, rotulos, titulos, formatoCurto = (v) => v.toLocaleString('pt-BR'), nome }: { series: SerieBarra[]; rotulos: string[]; titulos: string[]; formatoCurto?: (v: number) => string; nome: string }) {
+  const [ref, { w, h }] = useMedida<HTMLDivElement>()
+  const [ativo, setAtivo] = useState<number | null>(null)
+  const n = rotulos.length
+  const esq = 44
+  const base = h - 26
+  const topo = 12
+  const W = w - esq - 4
+  const totais = rotulos.map((_, i) => series.reduce((s, x) => s + (x.valores[i] ?? 0), 0))
+  const max = teto(Math.max(...totais, 0) * 1.05)
+  const passo = n ? W / n : W
+  const larg = Math.max(2, Math.min(28, passo - 3))
+  const y = (v: number) => (v / max) * (base - topo)
+  const nRot = Math.max(2, Math.min(n, Math.floor(W / 64)))
+  const idxRot = n > 1 ? Array.from(new Set(Array.from({ length: nRot }, (_, k) => Math.round((k / (nRot - 1)) * (n - 1))))) : [0]
+
+  const mover = (e: PointerEvent<HTMLDivElement>) => {
+    const r = e.currentTarget.getBoundingClientRect()
+    const i = Math.floor((e.clientX - r.left - esq) / passo)
+    setAtivo(i >= 0 && i < n ? i : null)
+  }
+
+  return (
+    <div className="plot" ref={ref} onPointerMove={mover} onPointerDown={mover} onPointerLeave={(e) => e.pointerType === 'mouse' && setAtivo(null)}>
+      <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} role="img" aria-label={nome}>
+        {[0.5, 1].map((f) => (
+          <g key={f}>
+            <line x1={esq} x2={w} y1={base - y(max * f)} y2={base - y(max * f)} stroke="#E7EAF5" strokeWidth="1" strokeDasharray="3 4" />
+            <text className="eixo" x={esq - 8} y={base - y(max * f) + 4} textAnchor="end">
+              {formatoCurto(max * f)}
+            </text>
+          </g>
+        ))}
+        <text className="eixo" x={esq - 8} y={base + 4} textAnchor="end">
+          0
+        </text>
+        <g transform={`translate(${esq} 0)`}>
+          {ativo !== null && <rect x={ativo * passo} y={topo - 6} width={passo} height={base - topo + 6} fill="#eef0f8" rx="4" />}
+          {rotulos.map((_, i) => {
+            let acc = 0
+            const x = i * passo + (passo - larg) / 2
+            const vis = series.map((s, k) => ({ k, v: s.valores[i] ?? 0 })).filter((p) => p.v > 0)
+            return vis.map((p, j) => {
+              const alt = y(p.v)
+              const y0 = base - acc - alt
+              acc += alt
+              const ultimo = j === vis.length - 1
+              const hh = Math.max(1, alt - (ultimo ? 0 : 2))
+              // Só a ponta de cima arredonda: um path com dois cantos de 4 px (ou menos, se a barra for baixa).
+              const r = ultimo ? Math.min(4, hh / 2, larg / 2) : 0
+              return <path key={`${i}-${p.k}`} d={`M${x},${y0 + hh} V${y0 + r} Q${x},${y0} ${x + r},${y0} H${x + larg - r} Q${x + larg},${y0} ${x + larg},${y0 + r} V${y0 + hh} Z`} fill={series[p.k].cor} />
+            })
+          })}
+          <line x1={0} x2={W} y1={base} y2={base} stroke="#DDE1EF" strokeWidth="1" />
+          {idxRot.map((i, k) => (
+            <text key={k} className="eixo" x={i * passo + passo / 2} y={h - 6} textAnchor={k === 0 && n > 1 ? 'start' : k === idxRot.length - 1 && n > 1 ? 'end' : 'middle'}>
+              {rotulos[i]}
+            </text>
+          ))}
+        </g>
+      </svg>
+      {ativo !== null && (
+        <div
+          className="dica num"
+          style={{
+            top: 6,
+            left: esq + ativo * passo + passo / 2 > w / 2 ? esq + ativo * passo - 8 : esq + (ativo + 1) * passo + 8,
+            transform: esq + ativo * passo + passo / 2 > w / 2 ? 'translateX(-100%)' : 'none',
+          }}
+        >
+          <b>{titulos[ativo]}</b>
+          {totais[ativo].toLocaleString('pt-BR')} no total
+          {series.length > 1 &&
+            series.map((s) => (
+              <div key={s.nome} className="dica-sub">
+                <i className="q" style={{ display: 'inline-block', width: 8, height: 8, borderRadius: 2, background: s.cor, marginRight: 6 }} />
+                {s.nome}: {(s.valores[ativo] ?? 0).toLocaleString('pt-BR')}
+              </div>
+            ))}
+        </div>
+      )}
+    </div>
+  )
+}
