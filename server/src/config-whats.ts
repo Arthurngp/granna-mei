@@ -48,6 +48,16 @@ export interface EstadoConfig {
   saldoFixado?: Record<string, number>
   /** Contas de todo mês já anotadas na configuração: depois da primeira, a pergunta inteira não volta. */
   fixasFeitas?: number
+  /** Etapa das: já disse que é MEI; agora a pergunta é se quer o lembrete (pedido do Arthur, 2026-12-10). */
+  mei?: boolean
+  /** "nubank e inter" sem o dia: os cartões que esperam a vez de dizer o dia. */
+  cartaoFila?: string[]
+  /** Conta fixa mandada aos pedaços ("aluguel" // "1000" // "dia 18"): o que já veio. */
+  fixaParcial?: string
+  /** Disse "CLT"/"autônomo" na profissão: a resposta seguinte passa pela leitura inteira do ramo (com a IA), senão o ramo ficava vazio. */
+  regime?: boolean
+  /** /editar no meio do cadastro: a etapa para onde voltar quando a correção acabar. */
+  editando?: Etapa
   /** Pediu para parar ("não quero configurar agora"): a etapa onde parou, para o CONFIGURAR retomar dali. */
   pausadaEm?: Etapa
   /** Etapa saldo: de qual bloco veio a conta (banco, caixinha ou dinheiro), para voltar à pergunta certa depois. */
@@ -99,7 +109,7 @@ export const DAS = { descricao: 'DAS do MEI', valor: 86.05, dia: 20 }
 /** Depois disso sem terminar, a configuração para de perguntar (a pessoa sumiu ou não quis). */
 export const ABANDONO_MS = 7 * 24 * 3600_000
 export const MAX_VOLTAS = 2
-export const MAX_BANCOS = 4
+export const MAX_BANCOS = 6
 export const MAX_CARTOES = 3
 
 /*
@@ -114,7 +124,7 @@ const real = (n: number) => 'R$ ' + n.toLocaleString('pt-BR', { minimumFractionD
 /** "no Nubank", "na Caixinha Nubank", "em dinheiro": o jeito de falar de cada conta numa frase. */
 export function naConta(nome: string): string {
   if (/^dinheiro$/i.test(nome.trim())) return 'em dinheiro'
-  return /^(caixinha|poupan[cç]a|reserva|conta|cooperativa|caixa)\b/i.test(nome.trim()) ? `na ${nome}` : `no ${nome}`
+  return /^(caixinha|poupan[cç]a|reserva|conta|cooperativa|caixa|cripto)\b/i.test(nome.trim()) ? `na ${nome}` : `no ${nome}`
 }
 
 export function boasVindas(nome: string): string {
@@ -135,7 +145,7 @@ export function pergunta(e: EstadoConfig, nomeConta?: string): string {
     case 'cartao': return 'Usa cartão de crédito? Se usa, me diz de qual banco e o dia que a fatura vence.'
     case 'cartao_dia': return `E a fatura do ${e.cartao ?? 'cartão'} vence que dia?`
     case 'banco_confirma': return e.sugestao ? `Você quis dizer ${e.bancoNome}?` : `${e.bancoNome ?? 'Esse'} é o nome do seu banco, né?`
-    case 'das': return `Quer que eu te lembre do DAS do MEI (${real(DAS.valor)}) todo dia ${DAS.dia}?`
+    case 'das': return e.mei ? `Quer que eu te lembre do DAS (${real(DAS.valor)}) todo dia ${DAS.dia}?` : 'Você é MEI?'
     case 'fixas': return 'Última coisa: quais contas chegam todo mês? Me manda uma por vez, tipo "aluguel 900 dia 10". Quando acabar, me fala que é só isso.'
     case 'novo': return 'O que tem de novo pra configurar? Uma conta de banco, caixinha ou investimento, dinheiro em casa, cartão de crédito, conta de todo mês, ou acertar o saldo de uma conta e trocar a conta principal?'
     case 'fim': return ''
@@ -211,6 +221,10 @@ export function lerRamo(texto: string): string | null {
 }
 
 /** Ocupação dita: 3 a 60 caracteres, com letras e sem número. */
+/** "CLT", "autônomo", "empresário", "MEI": é o jeito de trabalhar, não a profissão. A Granninha pergunta o que a pessoa faz (pedido do Arthur, 2026-12-10). */
+const REGIME = /^(eu )?(sou |trabalho (como |de )?|to |estou )?(de )?(clt|carteira assinada|registrad[oa]|autonom[oa]|empresari[oa]|empreendedor[a]?|mei|microempreendedor[a]?( individual)?|pj|freela|freelancer|prestador[a]? de servicos?|por conta( propria)?|trabalho por conta( propria)?|funcionari[oa]( publico| publica)?|servidor[a]? publico|assalariad[oa]|dono de empresa|dona de empresa|tenho (uma )?empresa|tenho cnpj)( tambem| mesmo| ne)?$/
+export const ehRegime = (t: string) => REGIME.test(norm(t))
+
 export function lerOcupacao(texto: string): string | null {
   const t = texto.trim().replace(/\s+/g, ' ')
   if (t.length < 3 || t.length > 60 || /\d|https?:|www\./i.test(t) || !/[a-záéíóúâêôãõç]{3}/i.test(t)) return null
@@ -262,15 +276,22 @@ export const NOMES_BANCOS = Object.values(NOME_BANCO)
  * Dinheiro guardado que não é a conta do dia a dia: a "caixinha" (popularizada pelo Nubank), cofrinho, poupança, reserva, investimento. Vira conta
  * do tipo investimento, que fica fora do disponível. Vem ANTES do banco: "caixinha do nubank" é uma caixinha, não um segundo Nubank.
  */
-const RESERVA = /\b(caixinhas?|cofrinhos?|porquinho|poupanca|reserva|investimentos?|cdb|tesouro)\b/
+const RESERVA = /\b(caixinhas?|cofrinhos?|porquinho|poupanca|reserva|investimentos?|cdb|tesouro|cripto|criptos|criptomoedas?|bitcoin|btc|ethereum)\b/
+/** O apelido da caixinha ("caixinha da viagem"): o Nubank deixa ter várias, e cada uma vira uma conta (pedido do Arthur, 2026-12-10). */
+const ROTULO = /\b(?:caixinhas?|cofrinhos?|reserva|poupanca)\s+(?:da|de|do|pra|para|p)\s+(?:a |o |minha |meu )?([a-z]{3,})\b/
+const ACENTO: Record<string, string> = { emergencia: 'Emergência', ferias: 'Férias', mae: 'Mãe', manutencao: 'Manutenção', educacao: 'Educação' }
+const NAO_E_ROTULO = new Set(['casa', 'mim', 'banco', 'conta', 'dinheiro', 'mes', 'ano', 'hoje', 'valor', 'saldo', 'reais', 'uns', 'umas'])
 export function lerReserva(texto: string): string | null {
   const t = norm(texto)
   const m = RESERVA.exec(t)
   // "cofrinho em casa" é dinheiro em espécie, não conta guardada no banco.
   if (!m || NAO_E_RESERVA.test(t) || EM_MAOS.test(t)) return null
-  const tipo = m[1].startsWith('caixinha') ? 'Caixinha' : m[1].startsWith('cofrinho') || m[1] === 'porquinho' ? 'Cofrinho' : m[1] === 'poupanca' ? 'Poupança' : m[1] === 'reserva' ? 'Reserva' : 'Investimentos'
+  const tipo = m[1].startsWith('caixinha') ? 'Caixinha' : m[1].startsWith('cofrinho') || m[1] === 'porquinho' ? 'Cofrinho' : m[1] === 'poupanca' ? 'Poupança' : m[1] === 'reserva' ? 'Reserva'
+    : /^(cripto|bitcoin|btc|ethereum)/.test(m[1]) ? 'Cripto' : 'Investimentos'
   const banco = nomeDoBanco(texto)
-  return banco ? `${tipo} ${banco}` : tipo
+  const r = ROTULO.exec(t)?.[1]
+  const rotulo = r && !NAO_E_ROTULO.has(r) && !nomeDoBanco(r) ? (ACENTO[r] ?? r[0].toUpperCase() + r.slice(1)) : null
+  return [tipo, rotulo, banco].filter(Boolean).join(' ')
 }
 const NAO_E_RESERVA = /\b(paguei|gastei|comprei|recebi|vendi|transferi|tirei|saquei)\b/
 
