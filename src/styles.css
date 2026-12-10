@@ -2563,6 +2563,14 @@ body:has(.folha-fundo) #trk-consent {
   }
 }
 @media (max-width: 359px) {
+  /* iPhone SE de 320: segmento de 4 opções e pares de botões empurravam a tela para o lado. */
+  .seg-bloco button {
+    min-width: 0;
+    padding: 0 4px;
+  }
+  .dupla {
+    grid-template-columns: 1fr;
+  }
   .tabbar a {
     font-size: 9.5px;
     letter-spacing: -0.02em;
