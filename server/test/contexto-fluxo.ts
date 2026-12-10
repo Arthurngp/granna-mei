@@ -138,7 +138,7 @@ await caso('só as últimas 20 trocas entram, com a hora; de 5 horas atrás entr
   assert.ok(!fala(2) && !fala(1), 'as mais antigas ficam fora')
   assert.match(ia.ultimoSistema, /\[\d{2}:\d{2}\] Cliente: gasto 22 pix/)
   // Recua tudo 5 horas, mantendo a ordem entre elas.
-  for (const m of E.tabelas.mensagens) m.criado_em = new Date(Date.parse(m.criado_em) - 5 * 3600_000).toISOString()
+  for (const m of E.tabelas.mensagens) m.criado_em = new Date(Date.parse(m.criado_em as string) - 5 * 3600_000).toISOString()
   await msg('agora de novo outra coisa')
   assert.ok(fala(22), 'de 5 horas atrás ainda entra')
   for (const m of E.tabelas.mensagens) m.criado_em = new Date(Date.now() - 25 * 3600_000).toISOString()

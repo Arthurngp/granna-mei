@@ -10,7 +10,7 @@ import { centavosDe, saldosDas } from './saldo.ts'
 import { randomUUID } from 'node:crypto'
 import { falhou, sb } from './banco.ts'
 import {
-  abandonou, bancoConhecido, boasVindas, categoriasPadrao, comValorExato, DAS, ehAdiar, ehAproximado, ehEspecie, ehZerado, negacoes, ehNao, ehPronto, ehPular, ehSim, fechamentoDe, lerBanco, lerCartao, lerOcupacao, lerRamo, lerReserva, lerValor,
+  abandonou, bancoConhecido, boasVindas, ehRegime, categoriasPadrao, comValorExato, DAS, ehAdiar, ehAproximado, ehEspecie, ehZerado, negacoes, ehNao, ehPronto, ehPular, ehSim, fechamentoDe, lerBanco, lerCartao, lerOcupacao, lerRamo, lerReserva, lerValor,
   MATERIAL_POR_RAMO, MAX_BANCOS, MAX_CARTOES, MAX_VOLTAS, MAIS_FIXA, naConta, nomeDoBanco, norm, pareceDuvida, pareceLancamento, pergunta, sugerirBanco, TEXTO_FIM, valorNaFrase,
   type Bloco, type Etapa, type EstadoConfig,
 } from './config-whats.ts'
@@ -122,6 +122,8 @@ export interface RespostaConfig {
   resposta: string
   /** Consumo da IA da configuração, quando ela foi chamada (entra no custo da mensagem, tratada ou não). */
   uso?: Uso | null
+  /** Não tratou, mas juntou pedaços ("aluguel" // "1000" // "dia 18"): o fluxo normal lê este texto no lugar da mensagem. */
+  textoJunto?: string
 }
 const NAO_TRATOU: RespostaConfig = { tratou: false, resposta: '' }
 const naoTratou = (uso: Uso | null | undefined): RespostaConfig => ({ tratou: false, resposta: '', uso: uso ?? null })
@@ -176,17 +178,20 @@ async function irPara(userId: string, e: EstadoConfig, etapa: Etapa, extra: Part
   // Saindo do bloco de bancos com 2 contas ou mais: pergunta qual é a principal (pedido do Arthur, 2026-12-09: é onde cai o pix, o débito e o
   // comprovante sem banco). Com uma só, ela já é a principal.
   const doBlocoDeBancos = e.etapa === 'banco' || e.etapa === 'mais_banco' || e.etapa === 'banco_confirma' || (e.etapa === 'saldo' && (e.grupo ?? 'banco') === 'banco')
-  if (etapa === 'reserva' && doBlocoDeBancos && (await bancosDe(userId)).filter(ehBanco).length >= 2) return irPara(userId, novo, 'principal')
+  // Saiu do bloco de bancos no cadastro: avisa uma vez do /editar, que só vale até o cadastro acabar (pedido do Arthur, 2026-12-10).
+  const dica = etapa === 'reserva' && doBlocoDeBancos && !e.editando && !e.avulso ? DICA_EDITAR : ''
+  if (etapa === 'reserva' && doBlocoDeBancos && (await bancosDe(userId)).filter(ehBanco).length >= 2) return juntar(dica, await irPara(userId, novo, 'principal'))
   // Já tem dinheiro em casa (dito antes, junto com o banco): a pergunta dele não vem. Caixinhas: no máximo 3.
   if (etapa === 'especie' || etapa === 'reserva') {
     const cs = await bancosDe(userId)
     if (etapa === 'especie' && cs.some((c) => c.tipo === 'dinheiro')) return irPara(userId, novo, 'cartao')
-    if (etapa === 'reserva' && cs.filter((c) => c.tipo === 'investimento').length >= 3) return irPara(userId, novo, 'especie')
+    // Várias caixinhas do Nubank são comuns (pedido do Arthur, 2026-12-10): antes o teto era 3.
+    if (etapa === 'reserva' && cs.filter((c) => c.tipo === 'investimento').length >= 8) return irPara(userId, novo, 'especie')
   }
   // CONFIGURAR avulso: terminou o bloco escolhido, encerra sem passar pelo resto.
   if (novo.avulso && (etapa === 'fim' || blocoDe(novo) !== novo.avulso)) {
-    await gravar(userId, { ...novo, etapa: 'fim', avulso: undefined })
-    return 'Feito! Se aparecer mais alguma coisa nova, é só mandar /configurar.'
+    await gravar(userId, { ...novo, etapa: novo.editando ?? 'fim', editando: undefined, avulso: undefined })
+    return novo.editando ? 'Feito!' : 'Feito! Se aparecer mais alguma coisa nova, é só mandar /configurar.'
   }
   if (etapa === 'fim') {
     await gravar(userId, novo)
@@ -196,7 +201,7 @@ async function irPara(userId: string, e: EstadoConfig, etapa: Etapa, extra: Part
     return principal ? juntar(TEXTO_FIM, `${SOBRE_PRINCIPAL(principal.nome)} ${maiuscula(artigo(principal.nome))} é a sua conta principal; pra trocar, manda /configurar.`) : TEXTO_FIM
   }
   await gravar(userId, novo)
-  return perguntaViva(userId, novo, nomeConta)
+  return juntar(dica, await perguntaViva(userId, novo, nomeConta))
 }
 
 /** A pergunta da etapa, olhando o que já existe: quem já disse uma caixinha ouve "Além da Caixinha Nubank, tem outra?", não a pergunta crua de novo. */
@@ -231,7 +236,7 @@ const emLista = (cs: ContaSimples[]) => cs.map((c) => c.nome).join(', ').replace
 /** "o Nubank", "a Caixinha Nubank", "o dinheiro". */
 const artigo = (nome: string) => (/^dinheiro$/i.test(nome.trim()) ? 'o dinheiro' : naConta(nome).slice(1))
 const SEM_AJUSTE: Partial<EstadoConfig> = { ajuste: undefined, carteira: undefined, saldoDito: undefined, aprox: undefined }
-const encerrar = (userId: string, e: EstadoConfig) => gravar(userId, { ...e, ...SEM_AJUSTE, etapa: 'fim', em: agoraIso(), avulso: undefined })
+const encerrar = (userId: string, e: EstadoConfig) => gravar(userId, { ...e, ...SEM_AJUSTE, etapa: e.editando ?? 'fim', editando: undefined, em: agoraIso(), avulso: undefined })
 
 /** A conta que a pessoa citou, entre as que já existem ("o inter", "a caixinha", "dinheiro"). Nunca cria conta; ambígua ou desconhecida é null. */
 function contaCitada(cs: ContaSimples[], texto: string): ContaSimples | null {
@@ -374,10 +379,12 @@ interface ContaDita {
 }
 
 /** "Caixinha" sem o banco, e a pessoa tem um banco só com nome: é a caixinha dele ("Caixinha Nubank"). */
-function nomeDaReserva(base: string, cs: { nome: string; tipo: string }[]): string {
-  if (base.includes(' ')) return base
+function nomeDaReserva(base: string, cs: { nome: string; tipo: string }[], outra = false): string {
   const bancos = cs.filter((c) => c.tipo === 'banco' && c.nome !== 'Conta do banco')
-  return bancos.length === 1 ? `${base} ${bancos[0].nome}` : base
+  const nome = base.includes(' ') || base === 'Cripto' || bancos.length !== 1 ? base : `${base} ${bancos[0].nome}`
+  // "tenho outra caixinha no nubank": já existe uma com esse nome, então é a 2 (antes virava "já tá anotado" e a segunda sumia).
+  if (!outra || !cs.some((c) => c.tipo === 'investimento' && c.nome === nome)) return nome
+  for (let i = 2; ; i++) if (!cs.some((c) => c.nome === `${nome} ${i}`)) return `${nome} ${i}`
 }
 
 /**
@@ -394,7 +401,8 @@ async function registrarContas(userId: string, e: EstadoConfig, ditas: ContaDita
     // XP é corretora: o dinheiro de lá é investimento, fora do caixa (conversa real, 2026-12-10: virava banco e candidata a principal).
     const c = await porBanco(userId, d.nome, d.tipo === 'banco' && d.nome === 'XP' ? 'investimento' : d.tipo)
     nomes.set(c.id, c.nome)
-    bancos++
+    // O limite de "tem mais alguma conta de banco?" conta só banco: caixinha e dinheiro vivo têm pergunta própria.
+    if (d.tipo === 'banco' && d.nome !== 'XP') bancos++
     const ja = saldoFixado[c.id]
     if (typeof ja === 'number') {
       notas.push(`${maiuscula(naConta(c.nome))} já tá anotado: ${real(ja)}.`)
@@ -481,8 +489,68 @@ async function valorDeCabeca(userId: string, e: EstadoConfig, t: string): Promis
 }
 
 export async function responder(userId: string, e: EstadoConfig, texto: string): Promise<RespostaConfig> {
+  const r = await responderEtapa(userId, e, texto)
+  // Acabou a correção do /editar: volta para a pergunta do cadastro onde parou.
+  if (e.editando && r.tratou) {
+    const depois = await configAtiva(userId)
+    if (depois && depois.etapa === e.editando && !depois.editando) return { ...r, resposta: juntar(r.resposta, `Voltando pro cadastro: ${await perguntaViva(userId, depois)}`) }
+  }
+  return r
+}
+
+const EDITAR = /^\/?(editar|edita|corrigir|corrige|quero (editar|corrigir|mudar|arrumar) (algo|uma coisa|o que eu (disse|falei)))$/
+/** Dica do /editar, dita uma vez no cadastro (na primeira conta anotada) e no fim. */
+export const DICA_EDITAR = 'Se eu anotar algo errado, manda /editar.'
+
+/** O que o cadastro já anotou, para o /editar. */
+async function resumoDoCadastro(userId: string): Promise<string> {
+  const r = await sb.from('carteiras').select('id,nome,tipo,padrao,vencimento').eq('user_id', userId)
+  falhou(r.error, 'config: resumo')
+  const cs = (r.data ?? []) as { id: string; nome: string; tipo: string; padrao: boolean; vencimento: number | null }[]
+  const linhas: string[] = []
+  for (const c of cs) {
+    if (c.tipo === 'cartao') { linhas.push(`${c.nome}: fatura vence dia ${c.vencimento}`); continue }
+    if (c.nome === 'Conta do banco') continue
+    const saldo = await saldoDe(userId, c.id)
+    linhas.push(`${c.nome}: ${real(saldo)}${c.padrao && c.tipo !== 'investimento' ? ' (principal)' : ''}`)
+  }
+  return linhas.length ? `Até agora eu anotei:\n${linhas.map((l) => `• ${l}`).join('\n')}` : 'Ainda não anotei nenhuma conta.'
+}
+
+/** Saldo de hoje da conta (inicial + lançamentos), sem mexer em nada. */
+async function saldoDe(userId: string, carteira: string): Promise<number> {
+  const [a, b, c] = await Promise.all([
+    sb.from('lancamentos').select('tipo,valor,carteira_id,carteira_destino_id').eq('user_id', userId).eq('carteira_id', carteira),
+    sb.from('lancamentos').select('tipo,valor,carteira_id,carteira_destino_id').eq('user_id', userId).eq('carteira_destino_id', carteira),
+    sb.from('carteiras').select('saldo_inicial').eq('user_id', userId).eq('id', carteira).maybeSingle(),
+  ])
+  falhou(a.error ?? b.error ?? c.error, 'config: saldo da conta')
+  const movs = [...(a.data ?? []), ...(b.data ?? [])].map((l) => ({ tipo: l.tipo as string, valor: Number(l.valor), carteiraId: l.carteira_id as string, carteiraDestinoId: (l.carteira_destino_id as string | null) ?? undefined }))
+  return centavosDe(Number((c.data as { saldo_inicial?: number } | null)?.saldo_inicial ?? 0) + (saldosDas([{ id: carteira, saldoInicial: 0 }], movs)[carteira] ?? 0))
+}
+
+/** Conta criada no cadastro e ainda sem uso (sem lançamento, sem cartão pago por ela): pode sair sem perder nada. */
+async function apagarSeVazia(userId: string, c: { id: string; nome: string }): Promise<boolean> {
+  const [l1, l2, k] = await Promise.all([
+    sb.from('lancamentos').select('id').eq('user_id', userId).eq('carteira_id', c.id).limit(1),
+    sb.from('lancamentos').select('id').eq('user_id', userId).eq('carteira_destino_id', c.id).limit(1),
+    sb.from('carteiras').select('id').eq('user_id', userId).eq('conta_pagamento_id', c.id).limit(1),
+  ])
+  if (l1.error || l2.error || k.error) return false
+  if (l1.data?.length || l2.data?.length || k.data?.length) return false
+  falhou((await sb.from('carteiras').delete().eq('user_id', userId).eq('id', c.id)).error, 'config: apagar conta')
+  return true
+}
+
+async function responderEtapa(userId: string, e: EstadoConfig, texto: string): Promise<RespostaConfig> {
   const t = texto.trim()
   if (!t) return NAO_TRATOU
+  // /editar no meio do cadastro (pedido do Arthur, 2026-12-10): mostra o que foi anotado e abre a correção; depois volta para onde parou.
+  if (EDITAR.test(norm(t)) && e.etapa !== 'fim' && e.etapa !== 'novo') {
+    const novo: EstadoConfig = { ...e, ...SEM_AJUSTE, etapa: 'novo', editando: e.etapa === 'cartao_dia' ? 'cartao' : e.etapa, em: agoraIso(), voltas: 0, avulso: undefined }
+    await gravar(userId, novo)
+    return { tratou: true, resposta: `${await resumoDoCadastro(userId)}\n\nO que você quer mudar? Tipo "o Nubank é 200", "o Inter é a principal", "tira a caixinha" ou "o cartão do Nubank vence dia 15". Se tá tudo certo, manda pronto.` }
+  }
   // "não" à pergunta da profissão: segue sem ela (antes virava a ocupação "não").
   const pulou = ehPular(t) || ((e.etapa === 'ramo' || e.etapa === 'ocupacao') && ehNao(t))
   // Quer parar tudo, não só pular a pergunta: para, e o CONFIGURAR retoma daqui (provocação, 2026-12-09: antes ia para a pergunta seguinte).
@@ -506,6 +574,9 @@ export async function responder(userId: string, e: EstadoConfig, texto: string):
   switch (e.etapa) {
     case 'ramo': {
       if (pulou) return { tratou: true, resposta: await irPara(userId, e, 'banco') }
+      // "CLT", "autônomo", "sou empresário": ainda não é a profissão. Pergunta o que faz (conversas reais, 2026-12-10: "CLT" virava a ocupação).
+      // "sou MEI" já responde a pergunta do MEI lá no DAS: lá vem direto a do lembrete.
+      if (ehRegime(t)) return { tratou: true, resposta: await irPara(userId, e, 'ocupacao', { regime: true, ...(/\b(mei|microempreendedor\w*)\b/.test(norm(t)) ? { mei: true } : {}) }) }
       const ramo = lerRamo(t)
       if (ramo === 'outro') {
         await porRamo(userId, 'outro', null)
@@ -535,6 +606,9 @@ export async function responder(userId: string, e: EstadoConfig, texto: string):
       return { tratou: true, resposta: await depoisDoRamo(userId, e, oc, t), uso }
     }
     case 'ocupacao': {
+      // A profissão dita aqui passa pela mesma leitura do ramo ("faço unha" vira Beleza). Regime de novo ("sou CLT mesmo") fica como está.
+      const ramoDito = pulou || ehRegime(t) ? null : lerRamo(t)
+      if (!pulou && !ehRegime(t) && (e.regime || (ramoDito && ramoDito !== 'outro'))) return responder(userId, { ...e, etapa: 'ramo', regime: undefined }, t)
       const oc = pulou ? null : lerOcupacao(semSou(t))
       if (!pulou && (!oc || pareceLancamento(t) || pareceDuvida(t))) return NAO_TRATOU
       if (oc) await porRamo(userId, null, oc.toLowerCase())
@@ -545,11 +619,36 @@ export async function responder(userId: string, e: EstadoConfig, texto: string):
       // "esquece", "deixa pra lá" (rodada com a IA real, 2026-12-09: caía em "não sei te ajudar").
       if (pulou || ehNao(t) || ehPronto(t) || /^(esquece|esqueca|esquece isso|deixa|deixa pra la|deixa quieto|deixa isso|nao precisa( mais)?)$/.test(norm(t))) {
         await encerrar(userId, e)
-        return { tratou: true, resposta: 'Beleza, deixei tudo como estava.' }
+        return { tratou: true, resposta: e.editando ? 'Beleza.' : 'Beleza, deixei tudo como estava.' }
       }
       if (despedidaDe(t)) return NAO_TRATOU
       if (e.ajuste) return ajustar(userId, e, t, true)
       const n = norm(t)
+      if (e.editando) {
+        const todas = await bancosDe(userId)
+        // "tira a caixinha", "apaga o inter": no /editar do cadastro, conta ainda sem uso sai (pedido do Arthur, 2026-12-10).
+        if (/\b(tira|tirar|apaga|apagar|exclui|excluir|remove|remover|deleta|deletar|nao tenho|errei)\b/.test(n)) {
+          const c = /\bcart(ao|oes)\b/.test(n) ? todas.filter((x) => x.tipo === 'cartao').find((x) => nomeDoBanco(t) && x.nome.includes(nomeDoBanco(t)!)) ?? null : contaCitada(todas.filter((x) => x.tipo !== 'cartao'), t)
+          if (!c) return { tratou: true, resposta: 'Qual conta eu tiro? Me diz o nome, tipo "tira o Inter".' }
+          if (!(await apagarSeVazia(userId, c))) return { tratou: true, resposta: `${maiuscula(artigo(c.nome))} já tem coisa anotada, então não tiro por aqui. Dá pra tirar no painel: ${PAINEL()}/ajustes. Mais alguma correção? Se não, manda pronto.` }
+          // Tirou a principal: a próxima conta de banco assume, para o pix sem banco não ficar sem destino.
+          const outra = c.padrao ? todas.find((x) => x.id !== c.id && ehBanco(x)) : null
+          if (outra) await porPrincipal(userId, outra.id)
+          await gravar(userId, { ...e, em: agoraIso() })
+          return { tratou: true, resposta: `Tirei ${artigo(c.nome)}.${outra ? ` ${maiuscula(artigo(outra.nome))} ficou como principal.` : ''} Mais alguma correção? Se não, manda pronto.` }
+        }
+        // "o inter é 95", "nubank 200": conta que já existe com valor é correção de saldo, não conta nova.
+        if (!/\bcart(ao|oes)\b|\bfatura\b/.test(n) && contaCitada(todas.filter((x) => x.tipo !== 'cartao'), t) && (valorNaFrase(t.replace(/\bc6\b/gi, ' ')) !== null || ehZerado(t)))
+          return ajustar(userId, { ...e, ajuste: 'saldo' }, t)
+        // "o cartão do nubank vence dia 15": troca o dia do cartão já anotado.
+        const k = /\bcart(ao|oes)\b|\bfatura\b/.test(n) ? lerCartao(t) : null
+        const cartao = k?.banco && k.dia ? todas.find((x) => x.tipo === 'cartao' && x.nome.toLowerCase() === `cartão ${k.banco!.toLowerCase()}`) : null
+        if (cartao && k?.dia) {
+          falhou((await sb.from('carteiras').update({ vencimento: k.dia, fechamento: fechamentoDe(k.dia) }).eq('user_id', userId).eq('id', cartao.id)).error, 'config: dia do cartão')
+          await gravar(userId, { ...e, em: agoraIso() })
+          return { tratou: true, resposta: `Pronto, a fatura do ${cartao.nome} agora vence dia ${k.dia}. Mais alguma correção? Se não, manda pronto.` }
+        }
+      }
       // "apagar uma conta": por aqui não; antes caía em "Qual banco?" (caça a erros, 2026-12-09).
       if (/\b(apagar|apaga|excluir|exclui|remover|remove|deletar|renomear)\b/.test(n)) {
         await encerrar(userId, e)
@@ -636,7 +735,8 @@ export async function responder(userId: string, e: EstadoConfig, texto: string):
         return { tratou: true, resposta: e.etapa === 'reserva' ? 'Onde fica e quanto tem? Tipo "caixinha do Nubank 500" ou "poupança 300".' : 'Qual? Me diz o nome do banco.' }
       }
       // "caixinha no nubank com 500 e uma poupança na caixa com mil": o código pegava só a primeira; a IA lê as duas (caça a erros, 2026-12-09).
-      const varias = (norm(t).match(/\b(caixinha|poupanca|investimento|cdb|tesouro|cofrinho)\b/g) ?? []).length >= 2
+      // "caixinha do nubank 300 e a do inter 150": uma palavra só, dois bancos. Também é para a IA (personas, 2026-12-10).
+      const varias = (norm(t).match(/\b(caixinha|poupanca|investimento|cdb|tesouro|cofrinho)\b/g) ?? []).length >= 2 || (!!lerReserva(t) && quantosBancos(t) >= 2)
       if (!pareceLancamento(t) && !varias && (e.etapa === 'especie' || e.etapa === 'reserva')) {
         const v = valorNaFrase(t)
         const banco = nomeDoBanco(t)
@@ -661,7 +761,9 @@ export async function responder(userId: string, e: EstadoConfig, texto: string):
         const semValor = t.replace(/(?:r\$\s*)?\d[\d.,]*(?:\s*(?:reais|real|conto|contos))?/gi, ' ').replace(/\b(tenho|tem|uns|umas|mais ou menos|la|lá|com|e)\b/gi, ' ').replace(/\s+/g, ' ').trim()
         // A caixinha vem antes do banco: "caixinha do nubank" é dinheiro guardado, não um segundo Nubank.
         const reserva = lerReserva(t)
-        if (reserva) return { tratou: true, resposta: await registrarContas(userId, e, [{ tipo: 'investimento', nome: nomeDaReserva(reserva, await bancosDe(userId)), saldo: valor }]) }
+        // "0,05 bitcoin" é quantidade de moeda, não reais: o saldo em reais é perguntado.
+        const emMoeda = /\d\s*(bitcoin|btc|eth|ethereum)\b/.test(norm(t))
+        if (reserva) return { tratou: true, resposta: await registrarContas(userId, e, [{ tipo: 'investimento', nome: nomeDaReserva(reserva, await bancosDe(userId), /\boutra\b/.test(norm(t))), saldo: emMoeda ? null : valor }]) }
         if (ehEspecie(t)) return { tratou: true, resposta: await registrarContas(userId, e, [{ tipo: 'dinheiro', nome: 'Dinheiro', saldo: valor }]) }
         const conhecido = nomeDoBanco(semValor)
         // Um banco só: "nubank e inter" vai para a IA, senão o Inter sumiria sem aviso.
@@ -747,7 +849,8 @@ export async function responder(userId: string, e: EstadoConfig, texto: string):
     case 'cartao_dia': {
       if (pulou || (e.etapa === 'cartao' && ehNao(t))) return { tratou: true, resposta: await irPara(userId, e, 'das', { cartao: undefined }) }
       if (despedidaDe(t) && !ehSim(t)) return NAO_TRATOU
-      if (e.etapa === 'cartao' && ehSim(t)) return { tratou: true, resposta: 'Boa! De qual banco é o cartão, e que dia vence a fatura?' }
+      // Mensagem picotada ("cartão" // "nubank" // "10", pedido do Arthur, 2026-12-10): o primeiro pedaço é o sim.
+      if (e.etapa === 'cartao' && (ehSim(t) || /^(tenho|uso|tenho sim|uso sim|sim uso|sim tenho|cartao|cartoes|cartao de credito|tenho cartao|uso cartao|tenho um|tenho dois|uso dois)$/.test(norm(t)))) return { tratou: true, resposta: 'Boa! De qual banco é o cartão, e que dia vence a fatura?' }
       let banco: string | null = null
       let dia: number | null = null
       let uso: Uso | null = null
@@ -781,17 +884,35 @@ export async function responder(userId: string, e: EstadoConfig, texto: string):
           dia = r.d.cartao_dia
           if (!banco) return r.d.sim_nao === 'sim' ? { tratou: true, resposta: 'Boa! De qual banco é o cartão, e que dia vence a fatura?', uso } : naoTratou(uso)
         }
-        if (dia === null) return { tratou: true, resposta: await irPara(userId, e, 'cartao_dia', { cartao: banco }), uso }
+        // "nubank e inter" sem o dia: pergunta o dia de um, depois o do outro (o Inter sumia).
+        const fila = dia === null && !uso ? t.split(/\s*(?:,|;|\be\b)\s*/i).map((p) => nomeDoBanco(p)).filter((b): b is string => !!b && b !== banco) : []
+        if (dia === null) return { tratou: true, resposta: await irPara(userId, e, 'cartao_dia', { cartao: banco, cartaoFila: fila.length ? fila : undefined }), uso }
       }
       const nome = await porCartao(userId, banco!, dia!)
       const cartoes = (e.cartoes ?? 0) + 1
       const nota = `Anotei o ${nome}, com a fatura vencendo todo dia ${dia}.`
+      const [prox, ...resto] = e.cartaoFila ?? []
+      if (prox && cartoes < MAX_CARTOES) return { tratou: true, resposta: juntar(nota, await irPara(userId, e, 'cartao_dia', { cartoes, cartao: prox, cartaoFila: resto.length ? resto : undefined })), uso }
       if (cartoes >= MAX_CARTOES) return { tratou: true, resposta: juntar(nota, await irPara(userId, e, 'das', { cartoes, cartao: undefined })), uso }
       await gravar(userId, { ...e, etapa: 'cartao', em: agoraIso(), voltas: 0, cartoes, cartao: undefined })
       return { tratou: true, resposta: juntar(nota, 'Tem outro cartão?'), uso }
     }
     case 'das': {
-      let sim = ehSim(t)
+      const n = norm(t)
+      // "Você é MEI?" vem antes do lembrete (pedido do Arthur, 2026-12-10): quem não é MEI não ouve falar de DAS.
+      const souMei = /^(sim )?(sou|tenho)\b/.test(n) && !/\bnao\b/.test(n)
+      const naoSou = /^(nao|n)( sou| tenho)( mei)?( nao)?$|^(nao sou|ainda nao|nao ainda|sou clt|so clt)$/.test(n)
+      if (!e.mei && !pulou) {
+        if (naoSou || ehNao(t)) return { tratou: true, resposta: await irPara(userId, e, 'fixas') }
+        if (souMei || ehSim(t)) {
+          const novo = { ...e, mei: true, em: agoraIso(), voltas: 0 }
+          // "sou MEI, pode lembrar": já responde as duas.
+          if (/\b(lembr\w*|pode|quero)\b/.test(n) && !/\b(nao|precisa)\b/.test(n)) { await porDas(userId); return { tratou: true, resposta: juntar(`Combinado, te lembro do DAS todo dia ${DAS.dia}.`, await irPara(userId, novo, 'fixas')) } }
+          await gravar(userId, novo)
+          return { tratou: true, resposta: pergunta(novo) }
+        }
+      }
+      let sim = ehSim(t) || (e.mei === true && /^(quero|pode|pode lembrar|lembra|sim lembra)$/.test(n))
       let nao = pulou || ehNao(t)
       let uso: Uso | null = null
       if (!sim && !nao) {
@@ -803,6 +924,8 @@ export async function responder(userId: string, e: EstadoConfig, texto: string):
         if (!sim && !nao) return naoTratou(uso)
       }
       if (nao) return { tratou: true, resposta: await irPara(userId, e, 'fixas'), uso }
+      // A IA leu "sim" para "Você é MEI?": é o sim do MEI, o lembrete ainda vai ser perguntado.
+      if (!e.mei) { const novo = { ...e, mei: true, em: agoraIso(), voltas: 0 }; await gravar(userId, novo); return { tratou: true, resposta: pergunta(novo), uso } }
       await porDas(userId)
       return { tratou: true, resposta: juntar(`Combinado, te lembro do DAS todo dia ${DAS.dia}.`, await irPara(userId, e, 'fixas')), uso }
     }
@@ -811,8 +934,33 @@ export async function responder(userId: string, e: EstadoConfig, texto: string):
       if (ehSim(t)) return { tratou: true, resposta: 'Manda, uma por vez, tipo "internet 90 dia 25".' }
       // "água varia" caía em "não sei te ajudar"; "netflix 55" virava gasto de hoje e encerrava (caça a erros, 2026-12-09).
       if (/\b(varia|variavel|muda|depende)\b/.test(norm(t)) && !/\d/.test(t)) return { tratou: true, resposta: `Conta que muda de valor fica de fora das fixas: quando ela chegar, me manda tipo "água 80 vence dia 10" que eu anoto e te aviso. ${MAIS_FIXA}` }
+      // Conta fixa aos pedaços (pedido do Arthur, 2026-12-10): "aluguel" // "1000" // "dia 18" mandados devagar. Guarda o que veio e,
+      // quando tem nome, valor e dia, entrega a frase inteira para o fluxo normal anotar.
+      const n = norm(t)
+      // "Sim já paguei" (conversa real) não é nome de conta: palavra de resposta ou verbo fica de fora.
+      const soNome = /^[a-zà-ú][a-zà-ú ]{2,30}$/i.test(t) && t.split(/\s+/).length <= 3 && !ehSim(t) && !despedidaDe(t) && !pareceDuvida(t) && !pareceLancamento(t)
+        && !/\b(sim|nao|ja|ok|tudo|isso|so|mais|nenhuma?|pag\w*|receb\w*|tenho|tem|acho|sei|depois|agora|quero|pronto|acabou)\b/.test(n)
+      const soValor = valorNaFrase(t) !== null && /^(r\$\s*)?[\d.,]+(\s*(reais|real|conto|contos))?$/.test(n)
+      const soDia = /^(todo )?dia \d{1,2}$|^(vence|vence dia|vencimento|venc) \d{1,2}$/.test(n) || (/^\d{1,2}$/.test(n) && !!e.fixaParcial && valorNaFrase(e.fixaParcial) !== null)
+      if (e.fixaParcial && (soValor || soDia || soNome)) {
+        const junto = `${e.fixaParcial} ${soDia && /^\d+$/.test(n) ? `dia ${n}` : t}`
+        const temValor = valorNaFrase(junto.replace(/\bdia \d{1,2}\b/gi, ' ')) !== null
+        if (temValor && /\bdia \d{1,2}\b|\bvenc\w* \d{1,2}\b/i.test(junto)) {
+          await gravar(userId, { ...e, fixaParcial: undefined, em: agoraIso() })
+          return { tratou: false, resposta: '', textoJunto: junto }
+        }
+        await gravar(userId, { ...e, fixaParcial: junto, em: agoraIso() })
+        return { tratou: true, resposta: temValor ? 'E vence que dia?' : 'E quanto é todo mês?' }
+      }
+      if (soNome && !ehNao(t) && !ehPronto(t)) {
+        await gravar(userId, { ...e, fixaParcial: t, em: agoraIso() })
+        return { tratou: true, resposta: `${maiuscula(t)}: quanto é e que dia vence?` }
+      }
       const semDia = /^([a-zà-ú][a-zà-ú ]{1,30}?)\s+(?:r\$\s*)?(\d[\d.,]*)(?:\s*reais)?$/i.exec(t.trim())
-      if (semDia && !pareceLancamento(t) && valorNaFrase(t) !== null) return { tratou: true, resposta: `${maiuscula(semDia[1].trim())} de ${real(valorNaFrase(t)!)} todo mês? Me diz o dia que vence, tipo "${semDia[1].trim().toLowerCase()} ${semDia[2]} dia 10".` }
+      if (semDia && !pareceLancamento(t) && valorNaFrase(t) !== null) {
+        await gravar(userId, { ...e, fixaParcial: t, em: agoraIso() })
+        return { tratou: true, resposta: `${maiuscula(semDia[1].trim())} de ${real(valorNaFrase(t)!)} todo mês? Me diz o dia que vence, tipo "${semDia[1].trim().toLowerCase()} ${semDia[2]} dia 10".` }
+      }
       return NAO_TRATOU
     }
     default:

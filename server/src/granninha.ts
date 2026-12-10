@@ -732,6 +732,8 @@ async function conversar(cliente: { id: string; nome: string; negocio?: string }
     // A IA da configuração (quando o código não entendeu) entra no custo da mensagem, tratada ou não.
     if (rc.uso) soma(rc.uso)
     if (rc.tratou) return { status: 'ok', resposta: rc.resposta, efeitos: {}, intencao: 'config', texto, tokens }
+    // Conta fixa que veio aos pedaços: o fluxo normal lê a frase inteira ("aluguel 1000 dia 18").
+    if (rc.textoJunto) texto = rc.textoJunto
   }
 
   // Despedida, agradecimento e "ok" ("tá bom, volto mais tarde"): não é cumprimento nem pedido. Responde curto ou fica em

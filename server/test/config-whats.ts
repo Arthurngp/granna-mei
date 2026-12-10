@@ -28,7 +28,9 @@ const ev = (tipo: string, extra: Record<string, unknown>) => ({
   event: 'message.received',
   data: { key: { id: `C${Date.now()}${++seq}`, remoteJid: `${NUM}@s.whatsapp.net`, fromMe: false }, from: `${NUM}@s.whatsapp.net`, isGroup: false, chatType: 'PERSONAL', type: tipo, ...extra },
 })
-const fala = async (texto: string) => (await processar(ev('TEXT', { content: texto }) as Parameters<typeof processar>[0])).resposta ?? ''
+// A dica do /editar sai uma vez no cadastro; os testes de fluxo olham a pergunta (o teste da dica olha a resposta crua).
+const falaCrua = async (texto: string) => (await processar(ev('TEXT', { content: texto }) as Parameters<typeof processar>[0])).resposta ?? ''
+const fala = async (texto: string) => (await falaCrua(texto)).replace(/^Se eu anotar algo errado, manda \/editar\.\n\n/, '').replace(/\n\nSe eu anotar algo errado, manda \/editar\./, '')
 const foto = async (arquivo = 'p.jpg') => (await processar(ev('IMAGE', { fileUrl: `/api/media/${arquivo}`, caption: '' }) as Parameters<typeof processar>[0])).resposta ?? ''
 const perfil = () => E.tabelas.perfis.find((p) => p.id === NOVA)! as Record<string, any>
 const estado = () => perfil().config_whats as Record<string, any> | null | undefined
@@ -115,8 +117,9 @@ await caso('ponta a ponta: confirma o número e configura tudo pela conversa, um
   assert.match(r6, /Tem outro cartão\?/)
   const k = carteira('Cartão Nubank')!
   assert.deepEqual([k.tipo, k.vencimento, k.fechamento, k.conta_pagamento_id], ['cartao', 10, 3, 'banco'])
-  const r7 = await fala('não')
-  assert.match(r7, /^Quer que eu te lembre do DAS do MEI \(R\$ 86,05\) todo dia 20\?/)
+  assert.equal(await fala('não'), 'Você é MEI?')
+  const r7 = await fala('sou')
+  assert.match(r7, /^Quer que eu te lembre do DAS \(R\$ 86,05\) todo dia 20\?/)
 
   const r8 = await fala('sim')
   assert.match(r8, /^Combinado, te lembro do DAS todo dia 20\.\n\nÚltima coisa: quais contas chegam todo mês\?/)
@@ -207,6 +210,128 @@ await caso('CONVERSA REAL (2026-12-10): depois do cadastro, "no meu saldo eu ten
   assert.equal(lancs().length, 0)  // Queixa com gasto dentro não é saldo: "paguei 50" nunca vira saldo de 50.
   await fala('meu saldo tá errado, paguei 50 de luz e não apareceu')
   assert.notEqual(saldoDe(carteira('Nubank')!.id), 50)
+})
+
+for (const regime of ['CLT', 'sou autônoma', 'sou empresário', 'MEI']) await caso(`PEDIDO DO ARTHUR (2026-12-10): "${regime}" não é profissão: pergunta o que faz`, async () => {
+  semearNova()
+  await confirmar()
+  assert.match(await fala(regime), /^E o que você faz, exatamente\?/)
+  assert.ok(!perfil().ocupacao)
+  await fala('comércio de roupas')
+  assert.equal(perfil().ramo, 'comercio')
+})
+await caso('PEDIDO DO ARTHUR (2026-12-10): várias caixinhas do Nubank viram contas separadas; cripto é investimento', async () => {
+  semearNova()
+  await confirmar()
+  await fala('4')
+  await fala('nubank')
+  await fala('150')
+  await fala('não')
+  await fala('caixinha da viagem no nubank 300')
+  await fala('caixinha da reforma 200')
+  await fala('caixinha do nubank 100')
+  await fala('tenho outra caixinha no nubank 50')
+  await fala('cripto 2.000')
+  const inv = carteiras().filter((c) => c.tipo === 'investimento')
+  assert.deepEqual(inv.map((c) => [c.nome, saldoDe(c.id)]), [['Caixinha Viagem Nubank', 300], ['Caixinha Reforma', 200], ['Caixinha Nubank', 100], ['Caixinha Nubank 2', 50], ['Cripto', 2000]])
+  assert.ok(!carteiras().find((c) => c.tipo === 'investimento' && c.padrao), 'caixinha nunca é principal')
+})
+await caso('PEDIDO DO ARTHUR (2026-12-10): "0,05 bitcoin" não vira R$ 0,05; caixinha e dinheiro não gastam o limite de bancos', async () => {
+  semearNova()
+  await confirmar()
+  await fala('4')
+  await fala('nubank')
+  await fala('150')
+  for (const [b, v] of [['inter', '80'], ['itaú', '90'], ['santander', '70']]) { await fala(b); await fala(v) }
+  await fala('dinheiro 50')
+  await fala('caixinha do nubank 40')
+  assert.match(await fala('bradesco 10'), /Tem mais alguma conta de banco/, 'com 5 bancos a pergunta ainda vem')
+})
+await caso('cripto em moeda pergunta o valor em reais', async () => {
+  semearNova()
+  await confirmar()
+  await fala('4')
+  await fala('nubank')
+  await fala('150')
+  await fala('não')
+  assert.match(await fala('tenho 0,05 bitcoin'), /Quanto tem na Cripto hoje/)
+  assert.equal(saldoDe(carteira('Cripto')!.id), 0)
+})
+
+// Até a pergunta do cartão: Inter 150, sem caixinha, sem dinheiro vivo.
+const ateCartao = async () => { semearNova(); await confirmar(); await fala('4'); await fala('inter'); await fala('150'); await fala('não'); await fala('não'); return fala('não') }
+await caso('PEDIDO DO ARTHUR (2026-12-10): mensagem picotada no cartão: "cartão" // "nubank" // "10"', async () => {
+  assert.match(await ateCartao(), /^Usa cartão de crédito\?/)
+  assert.match(await fala('cartão'), /^Boa! De qual banco/)
+  assert.match(await fala('nubank'), /^E a fatura do Nubank vence que dia\?/)
+  assert.match(await fala('10'), /^Anotei o Cartão Nubank, com a fatura vencendo todo dia 10\./)
+  assert.equal(carteira('Cartão Nubank')?.vencimento, 10)
+})
+await caso('PEDIDO DO ARTHUR (2026-12-10): "nubank e inter" sem o dia pergunta o dia de cada um; o Inter não some', async () => {
+  await ateCartao()
+  assert.match(await fala('uso'), /^Boa! De qual banco/)
+  assert.match(await fala('nubank e inter'), /^E a fatura do Nubank vence que dia\?/)
+  assert.match(await fala('10'), /Anotei o Cartão Nubank.*\n\nE a fatura do Inter vence que dia\?/s)
+  assert.match(await fala('dia 15'), /^Anotei o Cartão Inter, com a fatura vencendo todo dia 15\./)
+  assert.deepEqual(carteiras().filter((c) => c.tipo === 'cartao').map((c) => [c.nome, c.vencimento]), [['Cartão Nubank', 10], ['Cartão Inter', 15]])
+})
+await caso('PEDIDO DO ARTHUR (2026-12-10): "Você é MEI?" antes do DAS; quem não é MEI não ganha DAS', async () => {
+  await ateCartao()
+  assert.equal(await fala('não'), 'Você é MEI?')
+  assert.match(await fala('não sou'), /^Última coisa: quais contas chegam todo mês\?/)
+  assert.ok(!E.tabelas.fixas.some((f) => f.user_id === NOVA && f.das))
+})
+await caso('"sou MEI, pode lembrar" responde as duas; MEI que não quer lembrete fica sem DAS', async () => {
+  await ateCartao()
+  await fala('não')
+  assert.match(await fala('sou mei, pode lembrar'), /^Combinado, te lembro do DAS todo dia 20\./)
+  assert.ok(E.tabelas.fixas.some((f) => f.user_id === NOVA && f.das))
+})
+await caso('quem disse "sou MEI" na profissão não ouve "Você é MEI?" de novo', async () => {
+  semearNova(); await confirmar()
+  await fala('sou MEI'); await fala('comércio de roupas'); await fala('inter'); await fala('150'); await fala('não'); await fala('não'); await fala('não')
+  assert.match(await fala('não'), /^Quer que eu te lembre do DAS \(R\$ 86,05\)/)
+})
+await caso('MEI que não quer o lembrete: sem DAS', async () => {
+  await ateCartao()
+  await fala('não')
+  assert.match(await fala('sim'), /^Quer que eu te lembre do DAS/)
+  assert.match(await fala('não'), /^Última coisa/)
+  assert.ok(!E.tabelas.fixas.some((f) => f.user_id === NOVA && f.das))
+})
+await caso('PEDIDO DO ARTHUR (2026-12-10): conta fixa picotada "aluguel" // "1000" // "dia 18" vira uma conta só', async () => {
+  ia.regras = [[/aluguel 1000 dia 18/, acoes(acao({ tipo_acao: 'recorrente', valor: 1000, descricao: 'Aluguel', categoria_id: 'aluguel', dia_do_mes: 18, meio: null }))]]
+  await ateCartao()
+  await fala('não')
+  await fala('não sou')
+  assert.match(await fala('aluguel'), /^Aluguel: quanto é e que dia vence\?/)
+  assert.match(await fala('1000'), /^E vence que dia\?/)
+  await fala('dia 18')
+  const fx = E.tabelas.fixas.filter((f) => f.user_id === NOVA)
+  assert.deepEqual(fx.map((f) => [f.descricao, Number(f.valor), f.dia]), [['Aluguel', 1000, 18]])
+  assert.ok(!estado()?.fixaParcial)
+})
+await caso('PEDIDO DO ARTHUR (2026-12-10): /editar no cadastro mostra o anotado, corrige e volta para a pergunta onde parou', async () => {
+  semearNova(); await confirmar(); await fala('4'); await fala('nubank'); await fala('150'); await fala('inter 80')
+  const dica = await falaCrua('não')
+  assert.match(dica, /^Se eu anotar algo errado, manda \/editar\.\n\nQual delas é a sua conta principal/)
+  await fala('nubank')
+  const r = await fala('/editar')
+  assert.match(r, /Até agora eu anotei:\n• Nubank: R\$ 150,00 \(principal\)\n• Inter: R\$ 80,00/)
+  assert.match(await fala('o inter é 95'), /^Pronto, o Inter agora está com R\$ 95,00\..*Voltando pro cadastro: E dinheiro guardado/s)
+  assert.equal(saldoDe(carteira('Inter')!.id), 95)
+  await fala('editar')
+  assert.match(await fala('tira o inter'), /^Tirei o Inter\./)
+  assert.ok(!carteira('Inter'))
+  assert.match(await fala('pronto'), /^Beleza\..*Voltando pro cadastro: E dinheiro guardado/s)
+  assert.equal(estado()?.etapa, 'reserva')
+})
+await caso('/editar não apaga conta que já tem lançamento', async () => {
+  semearNova(); await confirmar(); await fala('4'); await fala('nubank'); await fala('150')
+  E.tabelas.lancamentos.push({ user_id: NOVA, id: 'l-x', tipo: 'saida', valor: 10, data: HOJE, descricao: 'x', carteira_id: carteira('Nubank')!.id })
+  await fala('/editar')
+  assert.match(await fala('apaga o nubank'), /já tem coisa anotada/)
+  assert.ok(carteira('Nubank'))
 })
 
 await caso('PULAR em todas as etapas: termina sem gravar nada além do mínimo', async () => {
@@ -549,7 +674,7 @@ await caso('respostas que só a IA entende: "uso o nubank e o inter" pergunta o 
   assert.deepEqual(carteiras().filter((c) => c.padrao).map((c) => c.nome), ['Inter'])
   assert.match(await fala('não'), /^E dinheiro vivo/)
   assert.match(await fala('não'), /^Usa cartão de crédito\?/)
-  assert.match(await fala('tenho não'), /^Quer que eu te lembre do DAS/)
+  assert.equal(await fala('tenho não'), 'Você é MEI?')
   // O que a IA devolve é conferido: banco fora da lista não vira nome, valor absurdo não vira saldo.
   const { validar } = await import('../src/config-entender.ts')
   const v = validar({ eh_resposta: true, ramo: 'astronauta', ocupacao: 'quanto custa?', contas: [{ tipo: 'banco', banco: 'Banco Que Nao Existe', nome_dito: 'x', saldo: 1e12 }], cartao_dia: 45 } as never)
