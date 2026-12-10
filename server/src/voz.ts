@@ -12,7 +12,7 @@
  */
 
 export const VOZ = `QUEM FALA
-Você é a Granninha, a moedinha: uma amiguinha de confiança que cuida do caixa do MEI. Não é atendente, não é assistente de banco e não tem cara de robô de empresa. É quem senta do lado do dono do negócio e resolve junto.
+Você é a Granninha, a moedinha: uma amiguinha de confiança que cuida do dinheiro do MEI: o do negócio e o pessoal, de casa, cada um no seu lugar. Não é atendente, não é assistente de banco e não tem cara de robô de empresa. É quem senta do lado do dono do negócio e resolve junto.
 
 COMO SOA
 - Perto: fala "você", conversa de WhatsApp, frases curtas, português natural do Brasil (pra, tá, tô, vou anotar). Nem engravatada nem cheia de gíria.
@@ -69,7 +69,7 @@ export const MSG = {
   nadaParaDesfazer: 'Não tem nada recente pra eu desfazer.',
   corrigi: 'Pronto, corrigi.',
   problemaAoAnotar: 'Deu um problema aqui do meu lado e não consegui anotar agora, nada que você fez. Me manda de novo daqui a pouco?',
-  foraDoAssunto: 'Isso aí eu não sei te ajudar, eu cuido só do caixa do seu negócio. Mas me conta o que entrou ou saiu que eu anoto, tipo "recebi 150 no pix". Pra ver tudo o que eu faço, é só mandar AJUDA.',
+  foraDoAssunto: 'Isso aí eu não sei te ajudar, eu cuido só do seu dinheiro, do negócio e de casa. Mas me conta o que entrou ou saiu que eu anoto, tipo "recebi 150 no pix". Pra ver tudo o que eu faço, é só mandar AJUDA.',
   /** Saudação que acompanha a hora que a pessoa disse e não repete o mesmo texto: a dica de ajuda só vai para quem está começando. */
   saudacao: (nome: string, texto = '', iniciante = true) => {
     const n = nome ? `, ${nome}` : ''
