@@ -127,15 +127,16 @@ export async function contextoDe(userId: string, hoje: string): Promise<Contexto
   }
 }
 
-export const HISTORICO_MAX = 6
-export const HISTORICO_MIN = 30
+// 20 trocas das últimas 24 h (pedido do Arthur, 2026-12-10; antes 6 trocas de 30 min): contexto para "aquele de hoje cedo", nunca ordem.
+export const HISTORICO_MAX = 20
+export const HISTORICO_MIN = 24 * 60
 
 /**
- * As últimas trocas deste cliente (até 6, dos últimos 30 minutos), da mais antiga para a mais nova, SEM a mensagem de agora.
+ * As últimas trocas deste cliente (até 20, das últimas 24 horas), da mais antiga para a mais nova, SEM a mensagem de agora.
  * Só entra o que virou conversa de verdade (resposta enviada); mensagem ignorada, bloqueada ou com erro fica de fora.
  * Serve para a IA entender "esse", "aquele", "de novo": nunca para tirar valor ou ordem.
  */
-export async function historicoRecente(userId: string, excluirMsgId: string): Promise<{ cliente: string; granninha: string }[]> {
+export async function historicoRecente(userId: string, excluirMsgId: string): Promise<{ cliente: string; granninha: string; em?: string }[]> {
   const desde = new Date(Date.now() - HISTORICO_MIN * 60_000).toISOString()
   const { data, error } = await sb
     .from('mensagens')
@@ -147,7 +148,7 @@ export async function historicoRecente(userId: string, excluirMsgId: string): Pr
     .order('criado_em', { ascending: false })
     .limit(HISTORICO_MAX)
   falhou(error, 'histórico recente')
-  return [...(data ?? [])].reverse().filter((m) => (m.texto ?? '').trim()).map((m) => ({ cliente: m.texto as string, granninha: (m.resposta as string | null) ?? '' }))
+  return [...(data ?? [])].reverse().filter((m) => (m.texto ?? '').trim()).map((m) => ({ cliente: m.texto as string, granninha: (m.resposta as string | null) ?? '', em: m.criado_em as string }))
 }
 
 /** Linha do banco no formato do módulo do cartão. */
