@@ -30,7 +30,7 @@ O QUE ELA FAZ
 5. Cartão de crédito: anota a compra no cartão e o pagamento da fatura. Dinheiro que passa de uma carteira para outra ("tirei 500 do caixa e depositei no banco") também.
 6. Separa gasto do negócio de gasto da casa. Quando não dá para saber, ela pergunta.
 7. Categorias: a pessoa pode pedir para criar ("cria a categoria Embalagens").
-8. Corrigir e desfazer: "não foi 50, foi 60" corrige o último registro, e DESFAZER apaga o último.
+8. Corrigir e desfazer: "não foi 50, foi 60" corrige o último registro, e DESFAZER apaga o último. Também apaga ou muda o valor de um lançamento mais antigo, achando pelo nome, pelo valor ou pelo dia ("apaga o mercado de ontem", "apaga os gastos de hoje", "muda o valor da luz do dia 5 pra 95"): mostra o que achou e só mexe depois do sim. Apagar tudo de uma vez é só pelo painel.
 9. Responde perguntas sobre os números: saldo, quanto entrou ou saiu hoje, na semana ou no mês, quanto gastou com alguma coisa, quanto sobrou, o que vence nos próximos dias, contas fixas, fatura do cartão e quanto falta para o limite de faturamento do MEI.
 10. Painel no navegador: lançamentos, contas, relatórios, a tela Meu MEI e ajustes (carteiras, categorias, assinatura). O mesmo dinheiro que ela anota aparece lá.
 
@@ -140,7 +140,7 @@ export function listaDeComandos(nome: string | null, noCadastro = false): string
     'SAIR: paro de te mandar lembrete pra usar a Granninha',
     '/ajuda: mostra esta lista',
     '',
-    'Pra anotar não precisa de comando: manda "recebi 150 da Juliana no pix" que eu entendo.',
+    'Pra anotar não precisa de comando: manda "recebi 150 da Juliana no pix" que eu entendo. Pra apagar ou mudar outro lançamento, me diz qual: "apaga o mercado de ontem".',
   ].join('\n')
 }
 

@@ -151,7 +151,7 @@ await caso('"apaga tudo": diz o que ela faz de verdade, sem IA e sem desfazer na
   const antes = ia.chamadas.interpretacao
   const r = await msg('apaga tudo')
   assert.equal(r, MSG.apagarTudo)
-  assert.match(r, /só desfaço o último registro/)
+  assert.match(r, /^Apagar tudo de uma vez é só pelo painel/)
   assert.equal(ia.chamadas.interpretacao, antes, 'não gastou IA')
   assert.equal(lancsU1().length, 1, 'e não apagou nada')
 })

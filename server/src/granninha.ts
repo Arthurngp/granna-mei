@@ -26,6 +26,7 @@ import { custoUsd, marcarColunaCustoFaltando, semColunaCusto } from './precos.ts
 import { transcrever, type Uso } from './openai.ts'
 import { responderPergunta } from './perguntas.ts'
 import { carregarBase } from './base.ts'
+import { apagar, confirmarEscolhido, linhaDe, mudarValor, pedidoDeMexer, referenciaDe, reler, responderPedido, type Pedido } from './mexer.ts'
 import { antesEAgora, dataDaCorrecao, descreverAntigo, devePerguntar, nadaMudou, JANELA_MIN, pareceMesmoLancamento, pareceReenvio, perguntaDuplicata, perguntaReenvio, respostaDuplicata, respostaSimNao, type LancAntigo } from './duplicata.ts'
 import { brl as brlComSinal, contasQueFicaramNegativas, ehPerguntaClara, linhasDeSaldoDepois, perdeuAssunto, reconhecer, responderConsulta, saldosDaBase } from './consultas.ts'
 import { foraDoDisponivel } from './cartao.ts'
@@ -565,7 +566,7 @@ async function conversar(cliente: { id: string; nome: string; negocio?: string }
 
   // Pergunta em aberto (ex.: "qual foi o valor?") ou importação de extrato esperando um sim.
   const { data: conv } = await sb.from('conversas').select('pendente,atualizado_em').eq('telefone', telefone).maybeSingle()
-  const pend = conv?.pendente as { tipo?: string; texto?: string; pergunta?: string; transacoes?: Transacao[]; opcoes?: Opcao[]; anexo?: string; forcar?: { carteira?: string; pessoal?: boolean }; documento?: { valor: number; movimento: 'entrada' | 'saida' }; origem?: Origem; acoes?: Acao[]; anteriorMsg?: string; confirmaValor?: boolean; juntarDireto?: boolean } | null
+  const pend = conv?.pendente as { tipo?: string; texto?: string; pergunta?: string; transacoes?: Transacao[]; opcoes?: Opcao[]; anexo?: string; forcar?: { carteira?: string; pessoal?: boolean }; documento?: { valor: number; movimento: 'entrada' | 'saida' }; origem?: Origem; acoes?: Acao[]; anteriorMsg?: string; confirmaValor?: boolean; juntarDireto?: boolean; acao?: 'apagar' | 'editar'; ids?: string[]; valores?: number[]; novoValor?: number } | null
   const fresco = conv && Date.now() - new Date(conv.atualizado_em).getTime() < 30 * 60_000
   // A pergunta em aberto NÃO é apagada aqui. Antes era, e se a transcrição ou a IA falhassem no meio
   // a pergunta sumia: o "2" seguinte chegava sem contexto. Quem apaga é o processar(), só quando
@@ -858,6 +859,41 @@ async function conversar(cliente: { id: string; nome: string; negocio?: string }
     }
   }
 
+  // Apagar ou mudar um lançamento citado (mexer.ts): "qual deles?" estreita, e nada é mexido sem o SIM, relido do banco na hora.
+  if (pend?.tipo === 'mexer_qual' && fresco && pend.opcoes?.length && pend.acao) {
+    const esc = opcaoEscolhida(texto, pend.opcoes)
+    if (esc || naoParaAnotar(texto)) saida.consumiu = true
+    if (!esc && naoParaAnotar(texto)) return { status: 'ok', resposta: 'Beleza, não mexi em nada.', efeitos: {}, intencao: 'apagar', texto, tokens }
+    if (esc) {
+      const conf = await confirmarEscolhido(cliente.id, esc.id, pend.acao, pend.novoValor)
+      if (!conf) return { status: 'ok', resposta: 'Esse já não está mais lá, então não mexi em nada.', efeitos: {}, intencao: 'apagar', texto, tokens }
+      await guardar(conf as unknown as Record<string, unknown>)
+      return { status: 'pergunta', resposta: conf.pergunta, efeitos: {}, intencao: 'apagar', texto, tokens }
+    }
+  }
+  if (pend?.tipo === 'mexer_conf' && fresco && pend.ids?.length && pend.valores && pend.acao) {
+    const r = respostaSimNao(texto)
+    if (r) saida.consumiu = true
+    if (r === 'nao') {
+      const dica = pend.acao === 'editar' ? ' Se era uma conta a pagar, me diz tipo "a luz desse mês é 95".' : ''
+      return { status: 'ok', resposta: `Beleza, não mexi em nada.${dica}`, efeitos: {}, intencao: 'apagar', texto, tokens }
+    }
+    if (r === 'sim') {
+      const linhas = await reler(cliente.id, pend.ids, pend.valores)
+      if (!linhas) return { status: 'ok', resposta: 'Isso mudou ou já saiu desde que eu te mostrei, então não mexi em nada. Me pede de novo que eu procuro.', efeitos: {}, intencao: 'apagar', texto, tokens }
+      const ver = (l: Record<string, unknown>) => linhaDe(l as unknown as Parameters<typeof linhaDe>[0])
+      if (pend.acao === 'editar' && pend.novoValor !== undefined) {
+        const ef = await mudarValor(cliente.id, linhas[0], pend.novoValor)
+        const resposta = `Pronto, mudei de ${brlComSinal(Number(linhas[0].valor))} para ${brlComSinal(pend.novoValor)}:\n${ver({ ...linhas[0], valor: pend.novoValor })}${await saldoDepois(cliente.id, null)}\n\n${ERROU}`
+        return { status: 'ok', resposta, efeitos: ef, intencao: 'editar', texto: `mudar o valor de ${String(linhas[0].descricao || 'lançamento')} (${String(linhas[0].data).slice(8, 10)}/${String(linhas[0].data).slice(5, 7)}) de ${brlComSinal(Number(linhas[0].valor))} para ${brlComSinal(pend.novoValor)}`, tokens }
+      }
+      const ef = await apagar(cliente.id, linhas)
+      const reabriu = ef.desvinculadas.length ? `\n\nA conta que ${ef.desvinculadas.length > 1 ? 'eles pagavam voltou' : 'ele pagava voltou'} a ficar em aberto.` : ''
+      const resposta = `Pronto, apaguei:\n${linhas.map(ver).join('\n')}${reabriu}${await saldoDepois(cliente.id, null)}\n\n${ERROU}`
+      return { status: 'ok', resposta, efeitos: ef, intencao: 'apagar', texto: `apaga ${linhas.map(ver).join('; ')}`, tokens }
+    }
+  }
+
   // Resposta a "Qual eu desfaço?": desfaz o escolhido, se ele ainda está lá para desfazer.
   if (pend?.tipo === 'desfazer_qual' && fresco && pend.opcoes?.length) {
     const esc = opcaoEscolhida(texto, pend.opcoes)
@@ -998,6 +1034,17 @@ async function conversar(cliente: { id: string; nome: string; negocio?: string }
     else texto = `${pend.texto}\n(resposta para "${(pend.pergunta ?? '').split('\n')[0]}"): ${esc ? (esc.id === BOLETO ? 'no boleto ou carnê' : esc.id === NEGOCIO ? 'é do negócio' : esc.id === PESSOAL ? 'é pessoal, da casa' : esc.nome) : texto}`
   }
 
+  // "apaga o mercado de ontem", "muda o valor da luz pra 95": acha e confirma antes. Antes a IA lia como DESFAZER e apagava o ÚLTIMO
+  // lançamento, fosse qual fosse (rodada com a IA real, 2026-12-11: "exclui o mercado de ontem" apagou os R$ 200 da Juliana).
+  const pm = !continua && !documento && !anexo ? pedidoDeMexer(texto, hoje) : null
+  if (pm) {
+    const r = await responderPedido(cliente.id, pm, hoje)
+    if (r?.pendente) {
+      await guardar(r.pendente as unknown as Record<string, unknown>)
+      return { status: 'pergunta', resposta: r.resposta, efeitos: {}, intencao: 'apagar', texto, tokens }
+    }
+    if (r) return { status: 'ok', resposta: r.resposta, efeitos: {}, intencao: 'apagar', texto, tokens }
+  }
   // Pergunta de número ("qual meu saldo?", "quanto entrou hoje?"): responde por código, sem IA. O número é o mesmo do painel.
   if (!continua && !documento && !anexo && ehPerguntaClara(texto)) {
     const consulta = reconhecer(texto, hoje)
@@ -1143,6 +1190,16 @@ async function conversar(cliente: { id: string; nome: string; negocio?: string }
     return { status: 'ok', resposta: `${r.linhas.join('\n\n')}${aviso}${await saldoDepois(cliente.id, it.acoes)}\n\n${ERROU}`, efeitos: r.efeitos, intencao: 'acoes', texto, tokens }
   }
   if (it.intencao === 'desfazer') {
+    // A IA leu como DESFAZER, mas a frase diz QUAL ("desfaz o mercado", "tira aquele de 50"): procura e confirma, nunca apaga o último no escuro.
+    const ref = referenciaDe(texto, hoje)
+    if (ref) {
+      const r = await responderPedido(cliente.id, { acao: 'apagar', ...ref } as Pedido, hoje)
+      if (r?.pendente) {
+        await guardar(r.pendente as unknown as Record<string, unknown>)
+        return { status: 'pergunta', resposta: r.resposta, efeitos: {}, intencao: 'apagar', texto, tokens }
+      }
+      if (r) return { status: 'ok', resposta: r.resposta, efeitos: {}, intencao: 'apagar', texto, tokens }
+    }
     const ult = await ultimaComEfeito(cliente.id)
     if (!ult) return { status: 'ok', resposta: MSG.nadaParaDesfazer, efeitos: {}, intencao: 'desfazer', texto, tokens }
     // "desfaz o primeiro" / "o anterior": não é o último. Mostra os mais recentes, do mais velho para o mais novo, e pergunta qual.
