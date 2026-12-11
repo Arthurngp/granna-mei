@@ -23,6 +23,12 @@ export interface Efeitos {
   contasAjustadas?: { id: string; valor: number; vencimento: string }[]
   /** Contas fixas encerradas: a linha da fixa e as contas em aberto que saíram com ela, inteiras (para o DESFAZER recolocar) */
   removidos?: { fixa: Record<string, unknown>; contas: Record<string, unknown>[] }[]
+  /** Lançamentos apagados pela conversa ("apaga o mercado de ontem"), a linha inteira, para o DESFAZER recolocar com o mesmo id */
+  apagados?: Record<string, unknown>[]
+  /** Contas que estavam pagas por um lançamento apagado e foram reabertas: como estavam antes */
+  desvinculadas?: { id: string; status: string; pago_em: string | null; lancamento_id: string }[]
+  /** Lançamentos que mudaram de valor pela conversa: o valor de antes */
+  editados?: { id: string; valor: number }[]
 }
 export type Origem = 'texto' | 'audio' | 'foto' | 'pdf'
 
@@ -268,6 +274,10 @@ export async function executar(userId: string, ctx: Contexto, acoes: Acao[], ori
 
 /** Reverte exatamente o que uma mensagem criou. */
 export async function reverter(userId: string, ef: Efeitos) {
+  // Apagado pela conversa: a linha volta com o mesmo id, e a conta que ele pagava volta a ficar paga. Valor mudado volta ao de antes.
+  for (const e of ef.editados ?? []) falhou((await sb.from('lancamentos').update({ valor: e.valor }).eq('user_id', userId).eq('id', e.id)).error, 'voltar valor do lançamento')
+  if (ef.apagados?.length) falhou((await sb.from('lancamentos').upsert(ef.apagados.map((l) => ({ ...l, user_id: userId })), { onConflict: 'user_id,id' })).error, 'recolocar lançamentos')
+  for (const c of ef.desvinculadas ?? []) falhou((await sb.from('contas').update({ status: c.status, pago_em: c.pago_em, lancamento_id: c.lancamento_id }).eq('user_id', userId).eq('id', c.id)).error, 'voltar conta paga')
   // Valor de conta fixa: do último ajuste para o primeiro. Conta que já foi paga nesse meio tempo fica como está (o dinheiro já saiu).
   for (const v of [...(ef.valores ?? [])].reverse()) {
     falhou((await sb.from('fixas').update({ valor: v.valor, ...(v.dia !== undefined ? { dia: v.dia } : {}) }).eq('user_id', userId).eq('id', v.fixa)).error, 'voltar valor da fixa')

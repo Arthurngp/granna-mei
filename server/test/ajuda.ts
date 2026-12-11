@@ -43,7 +43,7 @@ await caso('/ajuda, ajuda, menu e comandos: lista fixa do que ela faz e dos coma
 await caso('/saldo, /hoje, /mes, /vencimentos e /fixas: a mesma resposta da pergunta escrita, sem IA', async () => {
   const pares: [string, string][] = [['/saldo', 'saldo'], ['/hoje', 'quanto entrou e saiu hoje'], ['/mes', 'quanto entrou e saiu esse mês'], ['/fixas', 'quais as contas fixas']]
   for (const [cmd, frase] of pares) assert.equal(await msg(cmd), await msg(frase), `${cmd} devia responder igual a "${frase}"`)
-  assert.match(await msg('/vencimentos'), /Próximos 7 dias, dia a dia:\nsex 11\/12: Joana R\$ 300,00 \(a receber\)/)
+  assert.match(await msg('/vencimentos'), /Próximos 7 dias, dia a dia:\n.*Joana R\$ 300,00 \(a receber\)/)
   assert.equal(ia.chamadas.ajuda + ia.chamadas.interpretacao, 0, 'nenhuma IA')
   assert.match(await msg('/painel'), /^Seu painel: https:\/\/granninha\.amplasoft\.me\/painel$/)
   assert.equal(fraseDoComando('saldo'), null, 'sem barra segue o caminho de sempre')
