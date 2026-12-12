@@ -10,7 +10,8 @@ import { centavosDe, saldosDas } from './saldo.ts'
 import { randomUUID } from 'node:crypto'
 import { falhou, sb } from './banco.ts'
 import {
-  abandonou, bancoConhecido, boasVindas, ehRegime, categoriasPadrao, comValorExato, DAS, ehAdiar, ehAproximado, ehEspecie, ehZerado, negacoes, ehNao, ehPronto, ehPular, ehSim, fechamentoDe, lerBanco, lerCartao, lerOcupacao, lerRamo, lerReserva, lerValor,
+  abandonou, bancoConhecido, boasVindas, ehRegime, categoriasPadrao, comValorExato, DAS, ehAdiar, ehAproximado, ehEspecie, ehZerado, negacoes, ehNao, ehPronto, ehPular, ehReacao,
+  ehSim, fechamentoDe, lerBanco, lerCartao, lerOcupacao, lerRamo, lerReserva, lerValor,
   MATERIAL_POR_RAMO, MAX_BANCOS, RAMOS, MAX_CARTOES, MAX_VOLTAS, MAIS_FIXA, naConta, nomeDoBanco, norm, pareceDuvida, pareceLancamento, pergunta, sugerirBanco, TEXTO_FIM, valorNaFrase,
   type Bloco, type Etapa, type EstadoConfig,
 } from './config-whats.ts'
@@ -581,6 +582,9 @@ async function responderEtapa(userId: string, e: EstadoConfig, texto: string): P
     const assinatura = /cancel/.test(norm(t)) ? ' Se era para cancelar a assinatura, é no painel, em Ajustes, na tela Assinatura.' : ''
     return { tratou: true, resposta: `Tranquilo, paro por aqui. Quando quiser terminar, me manda CONFIGURAR. Enquanto isso, pode me mandar o que entrou ou saiu que eu anoto.${assinatura}` }
   }
+  // "ok", "beleza" numa pergunta de sim ou não é reação: pergunta de novo, nunca grava (roteiro do cadastro, 2026-12-12).
+  if (ehReacao(t) && (['mais_banco', 'reserva', 'especie', 'cartao', 'das'] as Etapa[]).includes(e.etapa))
+    return { tratou: true, resposta: juntar('Só pra eu não anotar errado: é sim ou não?', await perguntaViva(userId, e)) }
   const negadas = negacoes(t)
   if (negadas?.has(e.etapa)) {
     const ordem: Etapa[] = ['mais_banco', 'reserva', 'especie', 'cartao', 'das', 'fixas']
@@ -817,7 +821,7 @@ async function responderEtapa(userId: string, e: EstadoConfig, texto: string): P
       const volta = e.voltaPara ?? 'banco'
       const voltar = { ...e, etapa: volta, ...LIMPO } as EstadoConfig
       if (pulou) return { tratou: true, resposta: await irPara(userId, e, volta, LIMPO) }
-      if (ehSim(t) && e.bancoNome) return { tratou: true, resposta: await registrarContas(userId, voltar, [{ tipo: 'banco', nome: e.bancoNome, saldo: e.saldoDito ?? null }]) }
+      if ((ehSim(t) || ehReacao(t)) && e.bancoNome) return { tratou: true, resposta: await registrarContas(userId, voltar, [{ tipo: 'banco', nome: e.bancoNome, saldo: e.saldoDito ?? null }]) }
       if (despedidaDe(t) || ehNao(t)) {
         if (e.sugestao) {
           await gravar(userId, { ...voltar, em: agoraIso(), voltas: 0 })
@@ -845,7 +849,8 @@ async function responderEtapa(userId: string, e: EstadoConfig, texto: string): P
       }
       // "não", "não sei", "é só isso" na pergunta do saldo caíam em "Isso aí eu não sei te ajudar" e a pergunta voltava (provocação, 2026-12-09).
       if (pulou || ehNao(t) || ehPronto(t)) return { tratou: true, resposta: juntar('Sem problema, deixo em zero por enquanto. Quando tiver o valor certinho, manda /configurar que eu acerto.', await seguinte({})) }
-      if (DIA_DE_CONTA.test(norm(t)) || pareceDuvida(t)) return NAO_TRATOU
+      // "a cliente me pagou 80", "faturei 300": é lançamento, não saldo; a conversa anota e a pergunta do saldo volta depois.
+      if (DIA_DE_CONTA.test(norm(t)) || pareceDuvida(t) || pareceLancamento(t)) return NAO_TRATOU
       // "nubank" na pergunta do saldo da "Conta do banco": é o nome do banco que faltou (antes, "não sei te ajudar").
       const nb = pareceLancamento(t) ? null : nomeDoBanco(t)
       if (nb && conta?.nome === 'Conta do banco') return { tratou: true, resposta: await registrarContas(userId, { ...e, etapa: 'banco' }, [{ tipo: 'banco', nome: nb, saldo: valorNaFrase(t) }]) }

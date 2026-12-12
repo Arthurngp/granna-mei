@@ -1364,4 +1364,47 @@ await caso('RODADA IA 2: "recebo no nubank, tem uns 800 lá" é resposta do cada
   assert.equal(estado()?.etapa, 'banco', r)
 })
 
+
+// ---------- Lote do roteiro (defeitos que gravam dado errado sem ninguém ver), 2026-12-12 ----------
+const ateSaldo = async () => { semearNova(); await confirmar(); await fala('4'); return fala('nubank') }
+await caso('ROTEIRO: "ok" e "beleza" sozinhos são reação: não ligam o DAS nem criam o Dinheiro; a pergunta volta', async () => {
+  await ateCartao()
+  await fala('não')
+  assert.equal(await fala('sou'), 'Quer que eu te lembre do DAS (R$ 86,05) todo dia 20?')
+  const r = await fala('ok')
+  assert.ok(!E.tabelas.fixas.some((f) => f.user_id === NOVA && f.das), '"ok" ligou o DAS')
+  assert.match(r, /lembre do DAS/, 'a pergunta do DAS volta')
+  assert.match(await fala('sim'), /^Combinado, te lembro do DAS/)
+  // No dinheiro em casa: "beleza" não cria a conta Dinheiro.
+  semearNova(); await confirmar(); await fala('4'); await fala('inter'); await fala('150'); await fala('não')
+  await fala('beleza')
+  assert.ok(!carteira('Dinheiro'), '"beleza" criou a conta Dinheiro')
+})
+await caso('ROTEIRO: "não" com nome de conta nunca cria a conta ("caixinha não", "cartão não", "dinheiro em casa não")', async () => {
+  semearNova(); await confirmar(); await fala('4'); await fala('inter'); await fala('150')
+  const q1 = await fala('não')
+  await fala(/caixinha|guardado/i.test(q1) ? 'caixinha não' : 'dinheiro em casa não')
+  const q2 = await fala(/caixinha|guardado/i.test(q1) ? 'dinheiro em casa não' : 'caixinha não')
+  assert.ok(!carteiras().some((c) => /caixinha|dinheiro/i.test(String(c.nome))), `criou conta: ${carteiras().map((c) => c.nome).join(', ')}`)
+  assert.match(q2, /cartão de crédito/i)
+  await fala('cartão não')
+  assert.ok(!carteiras().some((c) => c.tipo === 'cartao'), 'criou cartão')
+})
+for (const [frase, valor] of [['tô negativa 150', -150], ['menos 200', -200], ['−80,50', -80.5], ['-30', -30]] as [string, number][]) {
+  await caso(`ROTEIRO: saldo negativo fica negativo: "${frase}"`, async () => {
+    await ateSaldo()
+    const r = await fala(frase)
+    assert.equal(saldoDe('banco'), valor, `devia gravar ${valor}; resposta: ${r.slice(0, 120)}`)
+  })
+}
+for (const frase of ['a cliente me pagou 80', 'faturei 300 hoje', 'abasteci 50', 'ganhei 100 de gorjeta', 'fiz 200 hoje']) {
+  await caso(`ROTEIRO: gasto ou entrada na pergunta do saldo não vira saldo: "${frase}"`, async () => {
+    await ateSaldo()
+    const r = await fala(frase)
+    assert.doesNotMatch(r, /Deu um problema/, 'sem erro')
+    assert.equal(saldoDe('banco'), 0, `virou saldo; resposta: ${r.slice(0, 120)}`)
+    assert.equal(estado()?.etapa, 'saldo', 'a pergunta do saldo continua esperando')
+  })
+}
+
 fim()
