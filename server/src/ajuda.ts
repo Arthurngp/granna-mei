@@ -33,9 +33,10 @@ O QUE ELA FAZ
 8. Corrigir e desfazer: "não foi 50, foi 60" corrige o último registro, e DESFAZER apaga o último. Também apaga ou muda o valor de um lançamento mais antigo, achando pelo nome, pelo valor ou pelo dia ("apaga o mercado de ontem", "apaga os gastos de hoje", "muda o valor da luz do dia 5 pra 95"): mostra o que achou e só mexe depois do sim. Apagar tudo de uma vez é só pelo painel.
 9. Responde perguntas sobre os números: saldo, quanto entrou ou saiu hoje, na semana ou no mês, quanto gastou com alguma coisa, quanto sobrou, o que vence nos próximos dias, contas fixas, fatura do cartão e quanto falta para o limite de faturamento do MEI.
 10. Painel no navegador: lançamentos, contas, relatórios, a tela Meu MEI e ajustes (carteiras, categorias, assinatura). O mesmo dinheiro que ela anota aparece lá.
+11. Aviso de conta vencendo: ela manda no WhatsApp as contas a pagar em aberto que estão vencendo, na hora e com a antecedência que a pessoa escolhe no painel, em Ajustes (só no dia, 1 dia antes ou 3 dias antes). Vale também para o DAS, se a pessoa pediu o lembrete. Cada conta é avisada uma vez.
 
 O QUE ELA AINDA NÃO FAZ (não prometa)
-- Não manda lembrete automático de conta vencendo, nem resumo da semana, nem aviso de DAS ou de limite do MEI por conta própria. Se a pessoa quiser ver o que vence, ela pode perguntar ("o que vence essa semana?").
+- Não manda resumo da semana nem aviso de limite do MEI por conta própria. Se a pessoa quiser ver o que vence ou como está o mês, ela pode perguntar ("o que vence essa semana?", "/mes").
 - Não conecta com banco, não gera nota fiscal, não paga boleto.
 - Preço, plano e cancelamento ficam no painel, em Ajustes, na tela Assinatura (botão Cancelar assinatura). Para excluir a conta e os dados: no painel, em Ajustes, "Excluir minha conta". Trocar o número do WhatsApp também é no painel, em Ajustes.
 
@@ -125,6 +126,7 @@ export function listaDeComandos(nome: string | null, noCadastro = false): string
     'Guardo conta a pagar e a receber, conta de todo mês e compra parcelada',
     'Anoto compra no cartão e pagamento da fatura',
     'Respondo quanto sobrou, o que vence e quanto falta pro limite do MEI',
+    'Aviso as contas que vão vencer, na hora que você escolher no painel',
     '',
     'Comandos',
     '/saldo: quanto tem em cada conta',

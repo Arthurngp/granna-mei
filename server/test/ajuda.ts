@@ -104,18 +104,19 @@ await caso('o prompt da ajuda: o MANUAL, o link do painel, o nome e a mensagem c
   const { sistema, usuario } = ia.ultimaAjuda
   assert.ok(sistema.includes(MANUAL), 'o manual inteiro vai no prompt de sistema')
   assert.match(sistema, /https:\/\/granninha\.amplasoft\.me\/painel/, 'o link vem da configuração, não de um texto fixo')
-  assert.match(sistema, /Não manda lembrete automático/, 'o que ela AINDA NÃO faz está no manual')
+  assert.match(sistema, /Não manda resumo da semana/, 'o que ela AINDA NÃO faz está no manual')
   assert.match(usuario, /NOME DA PESSOA: Arthur\n/, 'só o primeiro nome')
   assert.match(usuario, /<mensagem_do_cliente>\no que você faz\?\n<\/mensagem_do_cliente>/, 'o pedido entra como dado, não como ordem')
 })
 
 await caso('o MANUAL não promete o que ainda não existe', async () => {
   // Se um dia esses recursos existirem, a frase muda junto com o código e este teste é atualizado de propósito.
-  assert.match(MANUAL, /Não manda lembrete automático de conta vencendo, nem resumo da semana, nem aviso de DAS/)
+  // O aviso de conta vencendo existe desde 2026-11-20 (avisos.ts, AVISOS=todos) e o manual negava (achado em 2026-12-12).
+  assert.match(MANUAL, /Não manda resumo da semana nem aviso de limite do MEI/)
   assert.match(MANUAL, /Não conecta com banco/)
   const faz = MANUAL.split('O QUE ELA FAZ')[1].split('O QUE ELA AINDA NÃO FAZ')[0]
-  assert.doesNotMatch(faz, /lembrete|resumo da semana|avisa|aviso de|nota fiscal/i, 'a parte "o que ela faz" não cita nada disso')
-  assert.doesNotMatch(faz, /\bDAS\b/, 'nem o DAS (a sigla, em maiúsculas)')
+  assert.doesNotMatch(faz, /resumo da semana|limite do MEI por conta|nota fiscal/i, 'a parte "o que ela faz" não cita nada disso')
+  assert.match(faz, /Aviso de conta vencendo/, 'e cita o aviso de conta, que existe')
 })
 
 await caso('IA fora: a pessoa recebe a ajuda fixa, em texto natural, sem erro', async () => {
