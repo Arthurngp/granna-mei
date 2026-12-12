@@ -18,7 +18,7 @@
  * - Rajada com mídia: texto com valor próprio ("gastei 20 de pão") fica sozinho, para não virar legenda do comprovante e sumir.
  */
 import type { EventoGateway } from './granninha.ts'
-import { ehNao, ehPronto, ehPular, ehSim } from './config-whats.ts'
+import { ehNao, ehPronto, ehPular, ehReacao, ehSim } from './config-whats.ts'
 import { respostaDuplicata } from './duplicata.ts'
 import { perguntaSobreAnotados } from './extrato.ts'
 import { temNumeroDeValor } from './numeros.ts'
@@ -65,7 +65,7 @@ export function ehSozinha(texto: string): boolean {
   if (ehSair(t)) return true
   // "pode anotar", "lança isso" e "esquece" NÃO entram aqui: sem pergunta em aberto são começo de frase ("lança isso" + "10 reais"). Com pergunta em
   // aberto, quem as separa é o `primeiraSozinha` de agrupar().
-  return ehSim(t) || ehNao(t) || ehPronto(t) || ehPular(t) || respostaDuplicata(t) !== null || respostaGancho(t) !== null
+  return ehSim(t) || ehReacao(t) || ehNao(t) || ehPronto(t) || ehPular(t) || respostaDuplicata(t) !== null || respostaGancho(t) !== null
 }
 
 const comTexto = (ev: EventoGateway, campo: 'content' | 'caption', valor: string): EventoGateway => ({ ...ev, data: { ...ev.data, [campo]: valor } })

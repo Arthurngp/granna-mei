@@ -206,8 +206,10 @@ export function respostaClaraDaConfig(etapa: Etapa, texto: string, comOpcoes: bo
 export const ehZerado = (t: string) => /\b(zerad[oa]|lis[oa]|sem (nada|um real|grana|dinheiro|um centavo))\b/.test(norm(t))
 export const ehPular = (t: string) => /^(pular|pula|pulo|depois|agora nao|nao quero|prefiro nao|deixa pra la|deixa|nao sei|sei la|nao lembro)$/.test(norm(t))
 // "não tenho cartão" criava o "Cartão Nã Tenho" (provocação do cadastro, 2026-12-09): o NÃO aceita o objeto e o "não" de reforço no fim.
-export const ehNao = (t: string) => /^((nao|n|nem|nenhum|nenhuma|nada)( (tenho|uso|tem|mais|outro|outra|outros|outras|nenhum|nenhuma|nada|guardo|invisto|cartao|cartoes|conta|contas|banco|bancos|credito|de credito|caixinha|investimento|dinheiro|obrigado|obrigada|nao))*|(e )?so (isso|esse|essa|esses|essas|ele|ela)( mesmo)?)$/.test(norm(t))
-export const ehSim = (t: string) => /^(sim|s|ss|pode|pode sim|quero|claro|isso|ok|beleza|bora|manda|guarda|pode guardar|sim pode|sim quero)$/.test(norm(t))
+export const ehNao = (t: string) => /^((nao|n|nem|nenhum|nenhuma|nada)( (tenho|uso|tem|mais|outro|outra|outros|outras|nenhum|nenhuma|nada|guardo|invisto|cartao|cartoes|conta|contas|banco|bancos|credito|de credito|caixinha|investimento|dinheiro|obrigado|obrigada|nao))*|(e )?so (isso|esse|essa|esses|essas|ele|ela)( mesmo)?|(caixinhas?|poupanca|reserva|investimentos?|cartao|cartoes|cartao de credito|dinheiro( em casa| vivo)?|outra conta|outro banco|banco|cripto)( (nao|n|nenhum|nenhuma))( (tenho|uso|tem|guardo))?)$/.test(norm(t))
+// "ok" e "beleza" sozinhos são reação, não sim (roteiro do cadastro: um "ok" no DAS criava a conta fixa e 3 contas a pagar). Só valem como sim em "Você quis dizer X?".
+export const ehSim = (t: string) => /^(sim|s|ss|pode|pode sim|quero|claro|isso|isso mesmo|exato|uhum|aham|positivo|pode ser|bora|manda|guarda|pode guardar|sim pode|sim quero)$/.test(norm(t))
+export const ehReacao = (t: string) => /^(ok|okay|okk|oks|beleza|blz|show|certo|ta|ta bom|ta certo|entendi|ah ok|hmm|hum|top)$/.test(norm(t))
 export const ehPronto = (t: string) => /^(pronto|acabou|acabei|so isso|so|nao|n|nenhuma|nenhum|nada|terminei|fim|e isso|era isso|pronto obrigado|pronto obrigada)$/.test(norm(t))
 
 /** "1" a "8" ou o nome (ou o começo do nome) do ramo. */
@@ -332,12 +334,13 @@ export function sugerirBanco(texto: string): string | null {
  */
 export function valorNaFrase(texto: string): number | null {
   // "uns 2k" virava R$ 2,00 e "tô no negativo 200" virava +200 (provocação do cadastro, 2026-12-09).
-  const sem = texto.toLowerCase().replace(/\bdia\s+\d{1,2}\b/g, ' ')
+  // O sinal de menos copiado do app vem como "−" (U+2212) ou travessão.
+  const sem = texto.toLowerCase().replace(/[\u2212\u2013\u2014]/g, '-').replace(/\bdia\s+\d{1,2}\b/g, ' ')
     .replace(/(\d+(?:[.,]\d{1,2})?)\s*(?:k|mil)\b/g, (_, n: string) => String(Math.round(Number(n.replace(',', '.')) * 1000)))
   const achados = [...sem.matchAll(/(?:r\$\s*)?(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:,\d{1,2})?)(?:\s*(?:reais|real|conto|contos))?/g)].map((m) => m[1])
   if (achados.length !== 1) return null
   const v = lerValor(achados[0])
-  return v !== null && (/\b(negativo|devendo|no vermelho|estourad[oa])\b/.test(norm(sem)) || /(^|\s)-\s*(r\$\s*)?\d/.test(sem)) ? -v : v
+  return v !== null && (/\b(negativ[oa]|devendo|devo|no vermelho|estourad[oa]|menos|cheque especial)\b/.test(norm(sem)) || /(^|\s)-\s*(r\$\s*)?\d/.test(sem)) ? -v : v
 }
 
 /**
@@ -347,7 +350,7 @@ export function valorNaFrase(texto: string): number | null {
 export const pareceLancamento = (texto: string) =>
   /\d/.test(texto) &&
   // "recebo no nubank, tem uns 800 lá" é onde o dinheiro cai (hábito), não um movimento: caía em "não sei te ajudar" (rodada com a IA real, 2026-12-09).
-  /\b(paguei|pago|gastei|gasto|recebi|recebo|vendi|comprei|transferi|mandei|caiu|entrou|saiu|devolvi|emprestei|saquei|depositei|fiz um pix|pix de|pix pra|pix para)\b/.test(
+  /\b(paguei|pago|gastei|gasto|recebi|recebo|vendi|comprei|transferi|mandei|caiu|entrou|saiu|devolvi|emprestei|saquei|depositei|fiz um pix|pix de|pix pra|pix para|pagou|pagaram|faturei|fiz|ganhei|abasteci|cobrei|recebemos|vendemos|torrei)\b/.test(
     norm(texto).replace(/\b(recebo|pago|gasto)( tudo| sempre)? (no|na|pelo|pela|em)\b/g, ' '),
   )
 
