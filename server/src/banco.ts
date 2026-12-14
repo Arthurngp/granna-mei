@@ -127,12 +127,12 @@ export async function contextoDe(userId: string, hoje: string): Promise<Contexto
   }
 }
 
-// 20 trocas das últimas 24 h (pedido do Arthur, 2026-12-10; antes 6 trocas de 30 min): contexto para "aquele de hoje cedo", nunca ordem.
+// 20 trocas das últimas 48 h (pedido do Arthur: 24 h em 2026-12-10, 48 h em 2026-12-14; antes 6 trocas de 30 min): contexto para "aquele de ontem", nunca ordem.
 export const HISTORICO_MAX = 20
-export const HISTORICO_MIN = 24 * 60
+export const HISTORICO_MIN = 48 * 60
 
 /**
- * As últimas trocas deste cliente (até 20, das últimas 24 horas), da mais antiga para a mais nova, SEM a mensagem de agora.
+ * As últimas trocas deste cliente (até 20, das últimas 48 horas), da mais antiga para a mais nova, SEM a mensagem de agora.
  * Só entra o que virou conversa de verdade (resposta enviada); mensagem ignorada, bloqueada ou com erro fica de fora.
  * Serve para a IA entender "esse", "aquele", "de novo": nunca para tirar valor ou ordem.
  */
