@@ -49,3 +49,8 @@
   .indice { margin: 0; padding: 2px 0 6px; flex-wrap: wrap; position: static; }
 }
 @media (max-width: 420px) { .doc-topo img { width: 84px; } }
+
+/* Política de privacidade e termos de uso: seções só de texto, com o número em cima do título. */
+.legal .secao > small { display: block; color: var(--indigo-3); font-weight: 700; font-size: 13px; }
+.legal .secao > h2 { margin-bottom: 10px; }
+.legal .secao a { color: var(--indigo-2); font-weight: 650; }

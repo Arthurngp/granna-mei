@@ -175,7 +175,11 @@ export function CriarConta() {
         <CampoSenha valor={senha} onChange={setSenha} rotulo="Crie uma senha" dica="Pelo menos 8 caracteres." auto="new-password" campo="senha" />
         <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', fontSize: 14, color: 'var(--muted)' }}>
           <input type="checkbox" data-trk="termos" checked={aceito} onChange={(e) => setAceito(e.target.checked)} style={{ width: 20, height: 20, marginTop: 1, accentColor: '#292D54', flex: 'none' }} />
-          <span>Li e concordo com os termos de uso e a política de privacidade.</span>
+          <span>
+            Li e concordo com os{' '}
+            <a href="/termos" target="_blank" rel="noopener noreferrer" style={{ color: "var(--indigo)", fontWeight: 650, textDecoration: "underline" }}>termos de uso</a> e a{' '}
+            <a href="/privacidade" target="_blank" rel="noopener noreferrer" style={{ color: "var(--indigo)", fontWeight: 650, textDecoration: "underline" }}>política de privacidade</a>.
+          </span>
         </label>
         <Erro texto={erro} />
         <BotaoEnviar ocupado={ocupado}>Começar meu teste grátis</BotaoEnviar>

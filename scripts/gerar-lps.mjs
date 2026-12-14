@@ -156,7 +156,7 @@ writeFileSync(join(raiz, 'lps-redirects.inc'),
   paginas.map((p) => `location = /${p.chave} { return 301 /mei/${p.slug}$is_args$args; }`).join('\n') + '\n')
 
 // ---------- 5. Sitemap e llms.txt ----------
-const urls = [['/', '1.0'], ['/documentacao', '0.8'], ['/faq', '0.8'], ['/mei/', '0.8'], ...paginas.map((p) => [`/mei/${p.slug}`, '0.7'])]
+const urls = [['/', '1.0'], ['/documentacao', '0.8'], ['/faq', '0.8'], ['/privacidade', '0.3'], ['/termos', '0.3'], ['/mei/', '0.8'], ...paginas.map((p) => [`/mei/${p.slug}`, '0.7'])]
 writeFileSync(join(raiz, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${urls.map(([u, pr]) => `  <url><loc>${BASE}${u}</loc><lastmod>${HOJE}</lastmod><priority>${pr}</priority></url>`).join('\n')}

@@ -6,6 +6,7 @@ import { evento as rastrear, motivoServidor } from './eventos'
 import { carregar, carregarAssinatura, enviar } from './remoto'
 import { categoriasPadrao, estadoDemo, estadoVazio, VERSAO } from './seed'
 import { lerOrigem } from './origem'
+import { TERMOS_VERSAO } from './config'
 import { supabase, temBanco } from './supabase'
 import { religar, soltar } from './vinculo'
 import type { Conta, Estado, Lancamento, StatusAssinatura } from './tipos'
@@ -254,7 +255,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
           return null
         }
         const origem = lerOrigem()
-        const { data, error } = await supabase.auth.signUp({ email, password: senha, options: { data: origem ? { nome, origem } : { nome } } })
+        // O aceite dos termos e da política fica gravado com a conta: versão aceita e hora (prova do consentimento, LGPD art. 8º).
+        const termos = { versao: TERMOS_VERSAO, aceito_em: new Date().toISOString() }
+        const { data, error } = await supabase.auth.signUp({ email, password: senha, options: { data: origem ? { nome, origem, termos } : { nome, termos } } })
         if (error) {
           rastrear('cadastro_erro', { motivo: motivoServidor(error.message) })
           return traduz(error.message)
