@@ -129,7 +129,7 @@ await caso('primeira mensagem da conversa: sem bloco de conversa recente', async
   assert.ok(!BLOCO.test(ia.ultimoSistema))
 })
 
-await caso('só as últimas 20 trocas entram, com a hora; de 5 horas atrás entram, de mais de 24 horas não (pedido do Arthur, 2026-12-10)', async () => {
+await caso('só as últimas 20 trocas entram, com a hora; de 30 horas atrás entram, de mais de 48 horas não (pedido do Arthur, 2026-12-14)', async () => {
   ia.regras = [[/^gasto \d/, acoes(acao({ valor: 1, descricao: 'x', meio: 'pix' }))], [/agora/, { ...SEM_ACAO, intencao: 'outro' }]]
   for (let i = 1; i <= 22; i++) await msg(`gasto ${i} pix`)
   await msg('agora é outra coisa')
@@ -137,13 +137,13 @@ await caso('só as últimas 20 trocas entram, com a hora; de 5 horas atrás entr
   assert.ok(fala(22) && fala(3), 'as 20 últimas: do 3 ao 22')
   assert.ok(!fala(2) && !fala(1), 'as mais antigas ficam fora')
   assert.match(ia.ultimoSistema, /\[\d{2}:\d{2}\] Cliente: gasto 22 pix/)
-  // Recua tudo 5 horas, mantendo a ordem entre elas.
-  for (const m of E.tabelas.mensagens) m.criado_em = new Date(Date.parse(m.criado_em as string) - 5 * 3600_000).toISOString()
+  // Recua tudo 30 horas (ontem), mantendo a ordem entre elas.
+  for (const m of E.tabelas.mensagens) m.criado_em = new Date(Date.parse(m.criado_em as string) - 30 * 3600_000).toISOString()
   await msg('agora de novo outra coisa')
-  assert.ok(fala(22), 'de 5 horas atrás ainda entra')
-  for (const m of E.tabelas.mensagens) m.criado_em = new Date(Date.now() - 25 * 3600_000).toISOString()
+  assert.ok(fala(22), 'de 30 horas atrás ainda entra')
+  for (const m of E.tabelas.mensagens) m.criado_em = new Date(Date.now() - 49 * 3600_000).toISOString()
   await msg('agora mais uma vez outra coisa')
-  assert.ok(!BLOCO.test(ia.ultimoSistema), 'passou de 24 horas')
+  assert.ok(!BLOCO.test(ia.ultimoSistema), 'passou de 48 horas')
 })
 
 await caso('conversa de OUTRO cliente nunca entra no histórico', async () => {
