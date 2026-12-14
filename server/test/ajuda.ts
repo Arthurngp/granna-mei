@@ -70,6 +70,7 @@ await caso('PEDIDO DO ARTHUR (2026-12-10): /duvidas liga o tira-dúvidas; nada v
   }
   assert.equal(ia.chamadas.interpretacao, 0, 'nada passou pela leitura de lançamento')
   assert.equal(ia.chamadas.ajuda, 4)
+  assert.match(ia.ultimaAjuda.usuario, /CONVERSA RECENTE[\s\S]*Cliente: e conta de luz/, 'o modo dúvidas lê a conversa recente')
   assert.equal(lancsU1().length, 0)
   assert.match(await msg('pronto'), /^Fechou, voltei a anotar/)
   await msg('paguei 50 de luz')
