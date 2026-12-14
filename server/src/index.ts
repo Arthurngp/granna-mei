@@ -13,6 +13,7 @@ import { bloquearAtrasadas, rotaCobranca } from './cobranca.ts'
 import { assinaturaValida, conferirNumero, digitando, enviarTexto, iniciarSessao, marcarLidas, reagir, statusSessao } from './gateway.ts'
 import { novoEstado as novoVigia, vigiar } from './vigia-whatsapp.ts'
 import { excluirVencidas, soltarNumerosDeExcluidas } from './excluir.ts'
+import { diasDeGuarda, limparSemConta } from './limpeza.ts'
 import { agrupar, ESPERA_MAX_MS, esperaMs, RAJADA_MAX, type Unidade } from './rajada.ts'
 import { hojeSP, marcarColunaEventoFaltando, NA_FILA, processar, registrarChegada, semColunaEvento, type EventoGateway } from './granninha.ts'
 import { clientePorNumero } from './banco.ts'
@@ -549,6 +550,7 @@ export function iniciar(porta = PORTA) {
       console.error('[cobranca] bloquear atrasadas:', (e as Error).message)
     }
     await varrerVencidas()
+    await varrerSemConta()
     await reporFixasDoDia()
     void avisar()
   }
@@ -568,6 +570,21 @@ export function iniciar(porta = PORTA) {
     } catch (e) {
       diaVarrido = null // deu erro: tenta de novo no próximo minuto
       console.error('[excluir] varrer vencidas:', (e as Error).message)
+    }
+  }
+  // Uma vez por dia: apaga o que número SEM conta mandou há mais de RETENCAO_SEM_CONTA_DIAS (padrão 30). Só conta e mostra no log
+  // até LIMPEZA_SEM_CONTA=1 (ver limpeza.ts). Com erro, tenta de novo no próximo minuto.
+  let diaLimpo: string | null = null
+  const varrerSemConta = async () => {
+    const hoje = hojeSP()
+    if (diaLimpo === hoje) return
+    diaLimpo = hoje
+    try {
+      const r = await limparSemConta(sb, new Date(), process.env.LIMPEZA_SEM_CONTA === '1')
+      console.log(`[limpeza] sem conta, antes de ${r.corte.slice(0, 10)} (${diasDeGuarda()} dias): ${r.mensagens} mensagem(ns) e ${r.conversas} conversa(s) ${r.apagou ? 'APAGADAS' : 'que sairiam (só listando, LIMPEZA_SEM_CONTA desligada)'}`)
+    } catch (e) {
+      diaLimpo = null
+      console.error('[limpeza] sem conta:', (e as Error).message)
     }
   }
   // Uma vez por dia: repõe as próximas ocorrências das contas fixas (o cadastro só cria as 3 primeiras). Idempotente, sem passado, sem preencher buraco
