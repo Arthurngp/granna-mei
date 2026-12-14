@@ -732,7 +732,9 @@ async function conversar(cliente: { id: string; nome: string; negocio?: string }
       if (saiDoModoDuvidas(texto)) modoDuvidas.sair(cliente.id)
       else {
         modoDuvidas.entrar(cliente.id)
-        const a = await responderAjuda(texto, nome, (await contextoDe(cliente.id, hoje)).historico)
+        // contextoDe não traz o histórico: lido aqui, como na conversa normal. Falhar nunca impede de responder.
+        const hist = await historicoRecente(cliente.id, msgId).catch((e) => (console.error('[historico] modo dúvidas:', (e as Error).message), undefined))
+        const a = await responderAjuda(texto, nome, hist)
         if (a.uso) soma(a.uso)
         return { status: 'ok', resposta: `${a.texto}\n\n${RODAPE_DUVIDAS}`, efeitos: {}, intencao: 'ajuda', texto, tokens }
       }

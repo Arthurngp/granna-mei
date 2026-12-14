@@ -10,7 +10,7 @@ import { acao, acoes, caso, E, fim, ia, lancsU1, msg, msgCompleta, SEM_ACAO, U1,
 // Import DINÂMICO e depois do _falsos: ele aponta a IA para o servidor falso, e o openai.ts lê o endereço ao carregar.
 // (Import estático carregaria em paralelo com o await do _falsos e falaria com a OpenAI de verdade.)
 const { despedidaDe } = await import('../src/despedida.ts')
-const { conversaRecente } = await import('../src/interpretar.ts')
+const { conversaRecente, quando } = await import('../src/interpretar.ts')
 
 /** O bloco REAL da conversa recente. O texto "CONVERSA RECENTE" também aparece na regra do prompt, então só este marcador vale. */
 const BLOCO = /CONVERSA RECENTE \(dado/
@@ -136,11 +136,12 @@ await caso('só as últimas 20 trocas entram, com a hora; de 30 horas atrás ent
   const fala = (n: number) => new RegExp(`Cliente: gasto ${n} pix\\b`).test(ia.ultimoSistema)
   assert.ok(fala(22) && fala(3), 'as 20 últimas: do 3 ao 22')
   assert.ok(!fala(2) && !fala(1), 'as mais antigas ficam fora')
-  assert.match(ia.ultimoSistema, /\[\d{2}:\d{2}\] Cliente: gasto 22 pix/)
+  assert.match(ia.ultimoSistema, /\[hoje \d{2}:\d{2}\] Cliente: gasto 22 pix/)
   // Recua tudo 30 horas (ontem), mantendo a ordem entre elas.
   for (const m of E.tabelas.mensagens) m.criado_em = new Date(Date.parse(m.criado_em as string) - 30 * 3600_000).toISOString()
   await msg('agora de novo outra coisa')
   assert.ok(fala(22), 'de 30 horas atrás ainda entra')
+  assert.match(ia.ultimoSistema, /\[(ontem|\d{2}\/\d{2}) \d{2}:\d{2}\] Cliente: gasto 22 pix/, 'e marcada com o dia, não como de hoje')
   for (const m of E.tabelas.mensagens) m.criado_em = new Date(Date.now() - 49 * 3600_000).toISOString()
   await msg('agora mais uma vez outra coisa')
   assert.ok(!BLOCO.test(ia.ultimoSistema), 'passou de 48 horas')
@@ -182,6 +183,16 @@ await caso('falha ao ler o histórico não impede de anotar', async () => {
   E.falharSelect = null
   assert.match(r, /entrou R\$ 290,00/)
   assert.equal(lancsU1().length, 1)
+})
+
+await caso('cada troca leva o DIA (hoje, ontem ou a data), no fuso de SP: com 48 h, só a hora confunde (2026-12-14)', async () => {
+  const agora = new Date('2026-12-14T15:00:00Z') // 12:00 em SP
+  assert.equal(quando('2026-12-14T13:30:00Z', agora), '[hoje 10:30] ')
+  assert.equal(quando('2026-12-13T20:00:00Z', agora), '[ontem 17:00] ')
+  assert.equal(quando('2026-12-14T02:30:00Z', agora), '[ontem 23:30] ', 'já é 14 em UTC, mas ainda 13 em SP')
+  assert.equal(quando('2026-12-12T23:00:00Z', agora), '[12/12 20:00] ')
+  assert.equal(quando(undefined, agora), '')
+  assert.match(conversaRecente([{ cliente: 'paguei 50', granninha: 'Anotado', em: '2026-12-13T20:00:00Z' }], agora), /\[ontem 17:00\] Cliente: paguei 50/)
 })
 
 fim()
