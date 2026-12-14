@@ -9,6 +9,12 @@ export const LIMITE_MEI = 81000
  */
 export const MANUTENCAO = false
 
+/**
+ * Versão dos termos de uso e da política de privacidade (site/termos.html e site/privacidade.html). O cadastro grava essa versão
+ * e a hora do aceite em auth.users.raw_user_meta_data -> termos. Mudou o texto de forma relevante: subir o número aqui e no topo das páginas.
+ */
+export const TERMOS_VERSAO = '1 (2026-12-14)'
+
 export const PRECO_MENSAL = 29.9
 export const PRECO_ANUAL = 299.9
 
@@ -58,14 +64,6 @@ export const FAIXAS_FATURAMENTO = [
   { v: 'prefiro_nao', r: 'Prefiro não dizer' },
 ] as const
 
-/** Renda pessoal por mês, por faixa (coluna `perfis.renda_faixa`). */
-export const FAIXAS_RENDA = [
-  { v: 'ate_2', r: 'Até R$ 2 mil' },
-  { v: '2_4', r: 'De R$ 2 mil a R$ 4 mil' },
-  { v: '4_8', r: 'De R$ 4 mil a R$ 8 mil' },
-  { v: 'acima', r: 'Acima de R$ 8 mil' },
-  { v: 'prefiro_nao', r: 'Prefiro não dizer' },
-] as const
 
 export const UFS = ['AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', 'MS', 'MG', 'PA', 'PB', 'PR', 'PE', 'PI', 'RJ', 'RN', 'RS', 'RO', 'RR', 'SC', 'SP', 'SE', 'TO'] as const
 

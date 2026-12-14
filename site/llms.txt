@@ -11,6 +11,8 @@
 
 - [Como funciona](https://granninha.com.br/documentacao): a Granninha no WhatsApp, o painel, o controle do MEI, segurança e planos.
 - [Perguntas frequentes](https://granninha.com.br/faq): cadastro, WhatsApp, correções, MEI, segurança e planos.
+- [Política de privacidade](https://granninha.com.br/privacidade): dados coletados, finalidades, compartilhamento, prazos e direitos pela LGPD.
+- [Termos de uso](https://granninha.com.br/termos): conta, teste grátis, assinatura mensal ou anual, cancelamento e responsabilidades.
 
 ## Guias para MEI
 

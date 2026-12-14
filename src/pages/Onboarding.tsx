@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Conversa } from '../components/Conversa'
 import { IconeCarteira } from '../components/Shell'
 import { CampoDinheiro, Chave, Mascote, Seg, type Pose } from '../components/ui'
-import { FAIXAS_FATURAMENTO, FAIXAS_RENDA, fluxoWhats, linkWhats, OCUPACAO_MIN, RAMOS, UFS } from '../lib/config'
+import { FAIXAS_FATURAMENTO, fluxoWhats, linkWhats, OCUPACAO_MIN, RAMOS, UFS } from '../lib/config'
 import { evento } from '../lib/eventos'
 import { salvarOnboardingVia, salvarPerfilPublico, type PerfilPublico } from '../lib/remoto'
 import { documentoValido, hoje, mascaraCnpj, mascaraFone, mesAtual, primeiroNome, somaMeses, vencimentoNoMes } from '../lib/format'
@@ -98,7 +98,6 @@ export default function Onboarding() {
   const [cidade, setCidade] = useState('')
   const [uf, setUf] = useState('')
   const [fatur, setFatur] = useState('')
-  const [renda, setRenda] = useState('')
   const [salvandoPerfil, setSalvandoPerfil] = useState(false)
   const [carteiras, setCarteiras] = useState<CarteiraOb[]>([
     { id: 'banco', tipo: 'banco', nome: 'Conta do banco', dica: 'Pix, transferência e cartão de débito', on: true, saldo: 0 },
@@ -210,7 +209,7 @@ export default function Onboarding() {
     }
   }
 
-  const temPerfil = !!(nasc || cidade.trim() || uf || fatur || renda)
+  const temPerfil = !!(nasc || cidade.trim() || uf || fatur)
   const abrirPerfil = () => {
     evento('perfil_aberto')
     setPassoLocal(PASSO_PERFIL)
@@ -226,7 +225,6 @@ export default function Onboarding() {
     if (cidade.trim()) dados.cidade = cidade.trim()
     if (uf) dados.uf = uf
     if (fatur) dados.faturamento_faixa = fatur
-    if (renda) dados.renda_faixa = renda
     const gravou = s.sessao.demo ? false : await salvarPerfilPublico(dados)
     evento('perfil_salvo', { gravou: gravou ? 'sim' : 'nao' })
     setSalvandoPerfil(false)
@@ -458,17 +456,6 @@ export default function Onboarding() {
                 <select className="entrada" value={fatur} onChange={(e) => setFatur(e.target.value)}>
                   <option value="">Escolha uma faixa</option>
                   {FAIXAS_FATURAMENTO.map((f) => (
-                    <option key={f.v} value={f.v}>
-                      {f.r}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="campo">
-                <span>E a sua renda pessoal por mês?</span>
-                <select className="entrada" value={renda} onChange={(e) => setRenda(e.target.value)}>
-                  <option value="">Escolha uma faixa</option>
-                  {FAIXAS_RENDA.map((f) => (
                     <option key={f.v} value={f.v}>
                       {f.r}
                     </option>
