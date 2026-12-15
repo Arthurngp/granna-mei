@@ -9,6 +9,8 @@ import assert from 'node:assert/strict'
 process.env.LIMITE_LANCAMENTOS = '3'
 const { acao, acoes, caso, E, fim, ia, msg, msgCompleta, U1 } = await import('./_falsos.ts')
 const { TEXTO_SAIR } = await import('../src/retencao.ts')
+const { depsAvisosDoBanco } = await import('../src/avisos-banco.ts')
+const { sb } = await import('../src/banco.ts')
 
 const perfil = () => E.tabelas.perfis.find((p) => p.id === U1)!
 const chamadasIA = () => Object.values(ia.chamadas).reduce((s, n) => s + n, 0)
@@ -19,14 +21,25 @@ function semearUso(n: number) {
   for (let i = 0; i < n; i++) E.tabelas.mensagens.push({ id: `uso-${i}`, user_id: U1, telefone: '5581988887777', texto: `t${i}`, resposta: 'r', status: 'ok', tipo: 'texto', criado_em: agora })
 }
 
-await caso('SAIR: grava o pedido, responde dizendo o que para e o que continua, e não chama a IA', async () => {
+await caso('SAIR: grava o pedido, responde dizendo o que para, e não chama a IA', async () => {
   assert.notEqual(perfil().avisos_off, true)
   const r = await msgCompleta('SAIR')
   assert.equal(r.resposta, TEXTO_SAIR)
   assert.equal(perfil().avisos_off, true, 'gravou no perfil')
   assert.equal(chamadasIA(), 0, 'nenhuma chamada de IA: é um comando, não uma conversa')
-  assert.match(r.resposta, /não vou mais te mandar lembretes/i)
-  assert.match(r.resposta, /avisos de conta vencendo.*continuam/i)
+  assert.match(r.resposta, /não vou mais te mandar mensagem por conta própria/i)
+  // Desde 24/11 o SAIR também para o aviso de conta vencendo (avisos-banco.ts filtra avisos_off). A resposta dizia que ele continuava.
+  assert.match(r.resposta, /aviso de conta vencendo/i)
+  assert.doesNotMatch(r.resposta, /continua/i)
+})
+
+await caso('o que a resposta do SAIR diz é o que acontece: quem pediu SAIR sai da lista do aviso de conta vencendo', async () => {
+  const p = perfil()
+  Object.assign(p, { whats: '(81) 98888-7777', lembrete_hora: '09:00', antecedencia: 1, ocultar: false, avisos_off: false })
+  const lista = async () => (await depsAvisosDoBanco(sb, async () => {}).perfis('23:59')).map((x) => x.id)
+  assert.ok((await lista()).includes(U1), 'antes do SAIR, entra na lista')
+  await msg('SAIR')
+  assert.ok(!(await lista()).includes(U1), 'depois do SAIR, sai da lista')
 })
 
 await caso('SAIR em minúscula, com acento e com pontuação também vale', async () => {

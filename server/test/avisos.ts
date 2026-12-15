@@ -195,6 +195,14 @@ await caso('quem não deve receber não recebe: sem teste válido, bloqueado, ex
   assert.equal(A.acessoLiberado({ status: 'atrasada', trial_fim: null }, HOJE), true)
 })
 
+await caso('cortesia (acesso liberado pelo admin, sem cobrança) recebe o aviso, como no banco e no bot', async () => {
+  novo()
+  const f = fake([{ id: 'cortesia', assinatura: { status: 'cortesia', trial_fim: null } }], { cortesia: [conta('c1', 'Aluguel', 900, HOJE)] })
+  await A.rodarAvisos(f.deps, CFG(), em('09:00'))
+  assert.deepEqual([...f.ledger.keys()], [`venc:cortesia:c1:${HOJE}`])
+  assert.equal(A.acessoLiberado({ status: 'cortesia', trial_fim: null }, HOJE), true)
+})
+
 await caso('sem número para avisar: não reserva nada e diz no log', async () => {
   novo()
   const f = fake([{}], { u1: [conta('c1', 'Aluguel', 900, HOJE)] }, { sem: new Set(['u1']) })

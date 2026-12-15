@@ -124,7 +124,7 @@ export function ehSair(texto: string): boolean {
   return /^\S+$/.test(t) && t.normalize('NFD').replace(ACENTOS, '').toLowerCase() === 'sair'
 }
 export const TEXTO_SAIR =
-  'Pronto. Não vou mais te mandar lembretes para usar a Granninha. Os avisos de conta vencendo, que você configurou nos Ajustes, continuam. Quando quiser anotar algo, é só me chamar.'
+  'Pronto. Não vou mais te mandar mensagem por conta própria, nem lembrete para usar a Granninha nem aviso de conta vencendo. Quando quiser anotar algo ou saber o que vence, é só me chamar.'
 
 /* ---------- relógio ---------- */
 

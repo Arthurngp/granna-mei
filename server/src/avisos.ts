@@ -122,10 +122,11 @@ export function naJanela(agoraHHMM: string, horaEscolhida: string, janelaMin: nu
   return agora >= pref && agora <= pref + janelaMin
 }
 
-/** Mesma regra de public.acesso_liberado(): em dia, em atraso (24h de carência) ou teste dentro do prazo. */
+/** Mesma regra de public.acesso_liberado() e de banco.ts (acessoDe): em dia, em atraso (24h de carência), cortesia liberada pelo admin ou
+ *  teste dentro do prazo. Cortesia ficava de fora e quem a tinha não recebia aviso nenhum (auditoria de 14/12, A17). */
 export function acessoLiberado(a: PerfilAviso['assinatura'], hoje: string): boolean {
   if (!a) return false
-  return a.status === 'ativa' || a.status === 'atrasada' || (a.status === 'trial' && !!a.trial_fim && a.trial_fim >= hoje)
+  return a.status === 'ativa' || a.status === 'atrasada' || a.status === 'cortesia' || (a.status === 'trial' && !!a.trial_fim && a.trial_fim >= hoje)
 }
 
 /** Mesma regra de banco.chaveDoNumero (um teste confere que as duas não se afastam): DDD + 8 últimos dígitos. */

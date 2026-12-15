@@ -179,7 +179,7 @@ export async function executar(userId: string, ctx: Contexto, acoes: Acao[], ori
       if (a.tipo_acao === 'parcelado' && a.noCartao) {
         const n = a.parcelas!
         const total = centavos(a.valor!)
-        const parcela = Math.floor((total / n) * 100) / 100
+        const parcela = Math.floor(Math.round(total * 100) / n) / 100 // em centavos inteiros: 349,9 / 10 é 34,98999... em ponto flutuante
         const linhasP = Array.from({ length: n }, (_, i) => ({
           user_id: userId, id: id('l'), tipo: 'compra_cartao', descricao: `${a.descricao} (${i + 1}/${n})`,
           valor: i === n - 1 ? centavos(total - parcela * (n - 1)) : parcela, categoria_id: a.categoria_id, carteira_id: a.carteira_id,
@@ -236,7 +236,7 @@ export async function executar(userId: string, ctx: Contexto, acoes: Acao[], ori
       } else if (a.tipo_acao === 'parcelado') {
         const n = a.parcelas!
         const total = centavos(a.valor!)
-        const parcela = Math.floor((total / n) * 100) / 100
+        const parcela = Math.floor(Math.round(total * 100) / n) / 100 // em centavos inteiros: 349,9 / 10 é 34,98999... em ponto flutuante
         const contas = Array.from({ length: n }, (_, i) => ({
           user_id: userId, id: id('c'), tipo: a.movimento === 'entrada' ? 'receber' : 'pagar', descricao: a.descricao,
           // A última parcela leva os centavos que sobram da divisão.
