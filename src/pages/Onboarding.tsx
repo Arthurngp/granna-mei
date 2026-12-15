@@ -5,11 +5,12 @@ import { IconeCarteira } from '../components/Shell'
 import { CampoDinheiro, Chave, Mascote, Seg, type Pose } from '../components/ui'
 import { FAIXAS_FATURAMENTO, fluxoWhats, linkWhats, OCUPACAO_MIN, RAMOS, UFS } from '../lib/config'
 import { evento } from '../lib/eventos'
+import { mudarFixa } from '../lib/fixas'
 import { salvarOnboardingVia, salvarPerfilPublico, type PerfilPublico } from '../lib/remoto'
 import { documentoValido, hoje, mascaraCnpj, mascaraFone, mesAtual, primeiroNome, somaMeses, vencimentoNoMes } from '../lib/format'
-import { categoriasPadrao } from '../lib/seed'
+import { categoriasDoRamo } from '../lib/seed'
 import { novoId, useApp } from '../lib/store'
-import type { Carteira, Conta, Fixa, TipoCarteira } from '../lib/tipos'
+import type { Carteira, Conta, Estado, Fixa, TipoCarteira } from '../lib/tipos'
 
 const ICONE_RAMO: Record<string, typeof Brush> = { beleza: Brush, alimentacao: Utensils, comercio: ShoppingBag, servicos: Wrench, obras: HardHat, transporte: Car, moda: Shirt, outro: Sparkles }
 
@@ -99,28 +100,58 @@ export default function Onboarding() {
   const [uf, setUf] = useState('')
   const [fatur, setFatur] = useState('')
   const [salvandoPerfil, setSalvandoPerfil] = useState(false)
-  const [carteiras, setCarteiras] = useState<CarteiraOb[]>([
-    { id: 'banco', tipo: 'banco', nome: 'Conta do banco', dica: 'Pix, transferência e cartão de débito', on: true, saldo: 0 },
-    { id: 'dinheiro', tipo: 'dinheiro', nome: 'Dinheiro', dica: 'O que fica na gaveta ou na carteira', on: false, saldo: 0 },
-    { id: 'maquininha', tipo: 'maquininha', nome: 'Maquininha', dica: 'Vendas no cartão que ainda vão cair', on: false, saldo: 0 },
-  ])
-  const [padrao, setPadrao] = useState('banco')
-  const [usaCartao, setUsaCartao] = useState<boolean | null>(null)
-  const [cartoes, setCartoes] = useState<CartaoOb[]>([])
+  // Carteiras, cartões e fixas também abrem com o que já está salvo (auditoria A10): quem recarrega no último passo, volta e conclui de novo
+  // perdia bancos, cartões, contas de todo mês e as contas já pagas, trocados pelo padrão desta tela.
+  const salvas = s.carteiras.filter((c) => c.tipo !== 'cartao')
+  const [carteiras, setCarteiras] = useState<CarteiraOb[]>(() => {
+    const base: CarteiraOb[] = [
+      { id: 'banco', tipo: 'banco', nome: 'Conta do banco', dica: 'Pix, transferência e cartão de débito', on: true, saldo: 0 },
+      { id: 'dinheiro', tipo: 'dinheiro', nome: 'Dinheiro', dica: 'O que fica na gaveta ou na carteira', on: false, saldo: 0 },
+      { id: 'maquininha', tipo: 'maquininha', nome: 'Maquininha', dica: 'Vendas no cartão que ainda vão cair', on: false, saldo: 0 },
+    ]
+    if (!salvas.length) return base
+    const dica = (t: string) => (t === 'investimento' ? 'Dinheiro guardado. Fica fora do caixa do mês.' : t === 'banco' ? 'Outra conta de banco' : '')
+    return [
+      ...base.map((b) => {
+        const c = salvas.find((x) => x.id === b.id)
+        return c ? { ...b, nome: c.nome, on: true, saldo: c.saldoInicial } : { ...b, on: false }
+      }),
+      ...salvas.filter((c) => !base.some((b) => b.id === c.id)).map((c) => ({ id: c.id, tipo: c.tipo, nome: c.nome, dica: dica(c.tipo), on: true, saldo: c.saldoInicial, livre: true })),
+    ]
+  })
+  const [padrao, setPadrao] = useState(salvas.find((c) => c.padrao)?.id ?? 'banco')
+  const cartoesSalvos = s.carteiras.filter((c) => c.tipo === 'cartao')
+  const [usaCartao, setUsaCartao] = useState<boolean | null>(cartoesSalvos.length ? true : null)
+  const [cartoes, setCartoes] = useState<CartaoOb[]>(
+    cartoesSalvos.map((k) => ({ id: k.id, nome: k.nome, fechamento: k.fechamento ?? 0, vencimento: k.vencimento ?? 0, pagaCom: k.contaPagamentoId ?? '' })),
+  )
   const pagadoras = carteiras.filter((c) => c.on && (c.tipo === 'banco' || c.tipo === 'dinheiro'))
   const novoCartao = (): CartaoOb => ({ id: novoId('k'), nome: '', fechamento: 0, vencimento: 0, pagaCom: pagadoras.find((c) => c.id === padrao)?.id ?? pagadoras[0]?.id ?? '' })
-  const [fixas, setFixas] = useState<FixaOb[]>([
-    { id: 'das', nome: 'DAS do MEI', categoriaId: 'impostos', on: true, valor: 86.05, dia: 20, das: true },
-    { id: 'aluguel', nome: 'Aluguel', categoriaId: 'aluguel', on: false, valor: 0, dia: 10 },
-    { id: 'internet', nome: 'Internet', categoriaId: 'contas-casa', on: false, valor: 0, dia: 15 },
-    { id: 'luz', nome: 'Luz', categoriaId: 'contas-casa', on: false, valor: 0, dia: 10 },
-    { id: 'celular', nome: 'Celular', categoriaId: 'contas-casa', on: false, valor: 0, dia: 5 },
-  ])
+  // As de fábrica gravam como fx-<id>; as demais (criadas aqui ou pelo WhatsApp) voltam com o id salvo, para as contas continuarem ligadas a elas.
+  const [fixas, setFixas] = useState<FixaOb[]>(() => {
+    const base: FixaOb[] = [
+      { id: 'das', nome: 'DAS do MEI', categoriaId: 'impostos', on: true, valor: 86.05, dia: 20, das: true },
+      { id: 'aluguel', nome: 'Aluguel', categoriaId: 'aluguel', on: false, valor: 0, dia: 10 },
+      { id: 'internet', nome: 'Internet', categoriaId: 'contas-casa', on: false, valor: 0, dia: 15 },
+      { id: 'luz', nome: 'Luz', categoriaId: 'contas-casa', on: false, valor: 0, dia: 10 },
+      { id: 'celular', nome: 'Celular', categoriaId: 'contas-casa', on: false, valor: 0, dia: 5 },
+    ]
+    if (!s.fixas.length) return base
+    return [
+      ...base.map((b) => {
+        const f = s.fixas.find((x) => x.id === `fx-${b.id}`)
+        return f ? { ...b, nome: f.descricao, on: true, valor: f.valor, dia: f.dia, categoriaId: f.categoriaId ?? b.categoriaId } : { ...b, on: false }
+      }),
+      ...s.fixas
+        .filter((f) => !base.some((b) => `fx-${b.id}` === f.id))
+        .map((f) => ({ id: f.id, nome: f.descricao, categoriaId: f.categoriaId ?? 'outras-saidas', on: true, valor: f.valor, dia: f.dia, das: f.das, livre: true })),
+    ]
+  })
   // O resumo da semana ainda não existe: a tela não o oferece mais, e o perfil segue gravando o padrão de sempre (segunda, 08:00).
   const resumoDia = 1
   const resumoHora = '08:00'
-  const [lembreteHora, setLembreteHora] = useState('09:00')
-  const [antecedencia, setAntecedencia] = useState('1')
+  const [lembreteHora, setLembreteHora] = useState(s.prefs.lembreteHora)
+  const [antecedencia, setAntecedencia] = useState(String(s.prefs.antecedencia))
 
   const foneOk = fone.replace(/\D/g, '').length >= 10
   /**
@@ -241,9 +272,24 @@ export default function Onboarding() {
           cs.push({ id: k.id, nome: k.nome.trim().toLowerCase().startsWith('cartão') ? k.nome.trim() : `Cartão ${k.nome.trim()}`, tipo: 'cartao', saldoInicial: 0, padrao: false, fechamento: k.fechamento, vencimento: k.vencimento, contaPagamentoId: k.pagaCom })
         }
       }
-      const fx: Fixa[] = fixas.filter((f) => f.on).map((f) => ({ id: `fx-${f.id}`, descricao: f.nome.trim(), valor: f.valor, dia: f.dia, categoriaId: f.categoriaId, das: f.das }))
-      const contas: Conta[] = []
+      const idFixa = (id: string) => (a.fixas.some((x) => x.id === id) ? id : `fx-${id}`)
+      const fx: Fixa[] = fixas.filter((f) => f.on).map((f) => ({ id: idFixa(f.id), descricao: f.nome.trim(), valor: f.valor, dia: f.dia, categoriaId: f.categoriaId, das: f.das }))
+      // Contas: as que já existem ficam. Fixa que já existia segue a regra do Ajustes: mudou, as contas abertas acompanham (mudarFixa); saiu,
+      // só as abertas saem. Paga não se toca. Só a fixa nova ganha as contas dos próximos meses.
+      const ficam = new Set(fx.map((f) => f.id))
+      let b: Estado = { ...a, contas: a.contas.filter((c) => !(c.status === 'aberta' && c.fixaId && a.fixas.some((x) => x.id === c.fixaId) && !ficam.has(c.fixaId))) }
       for (const f of fx) {
+        const velha = a.fixas.find((x) => x.id === f.id)
+        if (!velha) continue
+        const p = {
+          ...(velha.descricao !== f.descricao ? { descricao: f.descricao } : {}),
+          ...(velha.valor !== f.valor ? { valor: f.valor } : {}),
+          ...(velha.dia !== f.dia ? { dia: f.dia } : {}),
+        }
+        if (Object.keys(p).length) b = mudarFixa(b, f.id, p)
+      }
+      const contas: Conta[] = [...b.contas]
+      for (const f of fx.filter((f) => !a.fixas.some((x) => x.id === f.id))) {
         for (let k = 0; k < 3; k++) {
           const venc = vencimentoNoMes(somaMeses(mesAtual(), k), f.dia)
           if (venc < h) continue
@@ -254,8 +300,8 @@ export default function Onboarding() {
         ...a,
         sessao: { ...a.sessao, passo: 6 },
         usuario: { ...a.usuario, negocio: negocio.trim(), cnpj, whats: fone, ramo },
-        categorias: categoriasPadrao(ramo),
-        carteiras: cs,
+        categorias: categoriasDoRamo(a.categorias, ramo),
+        carteiras: cs.map((c) => ({ ...a.carteiras.find((x) => x.id === c.id), ...c })),
         fixas: fx,
         contas,
         prefs: { ...a.prefs, resumoDia, resumoHora, lembreteHora, antecedencia: Number(antecedencia) },
@@ -301,9 +347,9 @@ export default function Onboarding() {
       ...a,
       sessao: { ...a.sessao, passo: 6 },
       usuario: { ...a.usuario, whats: fone },
-      categorias: categoriasPadrao(a.usuario.ramo || 'outro'),
+      categorias: categoriasDoRamo(a.categorias, a.usuario.ramo || 'outro'),
       carteiras: a.carteiras.length ? a.carteiras : [{ id: 'banco', nome: 'Conta do banco', tipo: 'banco', saldoInicial: 0, padrao: true }],
-      prefs: { ...a.prefs, resumoDia, resumoHora, lembreteHora: '09:00', antecedencia: 1 },
+      prefs: { ...a.prefs, resumoDia, resumoHora },
     }))
     if (!s.sessao.demo) void salvarOnboardingVia('whats')
   }
@@ -336,7 +382,7 @@ export default function Onboarding() {
       {confirmado && <Confete />}
       <div className="ob-topo">
         <div className="faixa-topo">
-          <button type="button" className="icone-btn" aria-label={passo === 0 && parte === 0 ? 'Sair' : 'Voltar'} onClick={() => (novo && passo === 6 ? setPassoLocal(0) : passo === 0 && parte === 1 ? setParte(0) : passo === 0 ? sair() : setPasso(passo - 1))}>
+          <button type="button" className="icone-btn" aria-label={passo === 0 && parte === 0 ? 'Sair' : 'Voltar'} onClick={() => (novo && passo === 6 ? (setParte(0), setPassoLocal(0)) : passo === 0 && parte === 1 ? setParte(0) : passo === 0 ? sair() : setPasso(passo - 1))}>
             <ArrowLeft size={22} />
           </button>
           <div className="ob-passos" role="progressbar" aria-valuemin={1} aria-valuemax={totalPassos} aria-valuenow={Math.min(passoVisivel + 1, totalPassos)} aria-label="Progresso do cadastro">
