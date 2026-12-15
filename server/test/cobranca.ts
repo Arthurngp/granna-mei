@@ -220,8 +220,8 @@ const srv = createServer((req, res) => {
 await new Promise<void>((ok) => srv.listen(0, '127.0.0.1', ok))
 const URL_BASE = `http://127.0.0.1:${(srv.address() as AddressInfo).port}`
 
-const abrir = (plano?: string, token = 'token-ana', origin?: string) =>
-  fetch(URL_BASE + '/cobranca/abrir', { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', ...(origin ? { Origin: origin } : {}) }, body: JSON.stringify({ plano }) })
+const abrir = (plano?: string, token = 'token-ana', origin?: string, portal?: boolean) =>
+  fetch(URL_BASE + '/cobranca/abrir', { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', ...(origin ? { Origin: origin } : {}) }, body: JSON.stringify({ plano, portal }) })
 
 let seq = 0
 async function webhook(tipo: string, objeto: Linha, segredo = 'whsec_teste') {
@@ -282,6 +282,24 @@ await caso('abrir em atraso: leva direto à fatura em aberto para pagar', async 
   subs.sub_1 = sub1({ status: 'past_due', latest_invoice: { status: 'open', hosted_invoice_url: 'https://invoice.stripe.test/i1' } })
   const j = (await (await abrir('mensal')).json()) as { tipo: string; url: string }
   assert.deepEqual([j.tipo, j.url], ['fatura', 'https://invoice.stripe.test/i1'])
+})
+
+await caso('em atraso ou bloqueada e quer CANCELAR: o pedido de portal leva ao portal, não à fatura (auditoria A7)', async () => {
+  for (const status of ['atrasada', 'bloqueada']) {
+    zerar({ status, stripe_customer_id: 'cus_1', stripe_subscription_id: 'sub_1' })
+    subs.sub_1 = sub1({ status: 'past_due', latest_invoice: { status: 'open', hosted_invoice_url: 'https://invoice.stripe.test/i1' } })
+    const j = (await (await abrir('mensal', 'token-ana', undefined, true)).json()) as { tipo: string; url: string }
+    assert.deepEqual([status, j.tipo], [status, 'portal'])
+  }
+})
+
+await caso('pedido de portal sem assinatura viva: 409 com mensagem, NUNCA abre um Checkout (cancelar não vira assinar)', async () => {
+  zerar({ status: 'bloqueada' })
+  const antes = chamadas.sessoes.length
+  const r = await abrir('mensal', 'token-ana', undefined, true)
+  assert.equal(r.status, 409)
+  assert.match(((await r.json()) as { erro: string }).erro, /assinatura/)
+  assert.equal(chamadas.sessoes.length, antes, 'abriu Checkout para quem pediu para cancelar')
 })
 
 await caso('abrir com conta em cortesia: 409, não deixa pagar sem querer', async () => {

@@ -105,7 +105,8 @@ async function clienteDaStripe(s: Stripe, userId: string, email: string, atual: 
 
 type Aberto = { url: string; tipo: 'checkout' | 'fatura' | 'portal' }
 
-async function abrir(req: IncomingMessage, userId: string, email: string, plano: Plano): Promise<Aberto> {
+/** `portal`: a pessoa quer cancelar ou gerenciar (nunca pagar nem assinar). Vale também para quem está em atraso ou bloqueada. */
+async function abrir(req: IncomingMessage, userId: string, email: string, plano: Plano, portal = false): Promise<Aberto> {
   const s = stripe()
   if (!s) throw new ErroCobranca(503, AINDA_NAO)
   const atual = await lerAssinatura(userId)
@@ -124,7 +125,7 @@ async function abrir(req: IncomingMessage, userId: string, email: string, plano:
     }
     if (sub && ASSINATURA_VIVA.includes(sub.status)) {
       const inv = sub.latest_invoice && typeof sub.latest_invoice !== 'string' ? sub.latest_invoice : null
-      if ((sub.status === 'past_due' || sub.status === 'unpaid') && inv?.status === 'open' && inv.hosted_invoice_url) return { url: inv.hosted_invoice_url, tipo: 'fatura' }
+      if (!portal && (sub.status === 'past_due' || sub.status === 'unpaid') && inv?.status === 'open' && inv.hosted_invoice_url) return { url: inv.hosted_invoice_url, tipo: 'fatura' }
       try {
         const p = await s.billingPortal.sessions.create({ customer: atual.stripe_customer_id, return_url: volta, locale: 'pt-BR' })
         return { url: p.url, tipo: 'portal' }
@@ -135,6 +136,7 @@ async function abrir(req: IncomingMessage, userId: string, email: string, plano:
     }
   }
 
+  if (portal) throw new ErroCobranca(409, 'Você não tem uma assinatura ativa para cancelar. Nada vai ser cobrado.')
   const customer = await clienteDaStripe(s, userId, email, atual)
   const price = await precoDe(s, plano)
   const trialEnd = trialEndDoCheckout(atual, new Date())
@@ -327,8 +329,8 @@ export async function rotaCobranca(req: IncomingMessage, res: ServerResponse, ca
       if (!dentroDoLimite(u.id)) return json(res, 429, { erro: 'Muitas tentativas seguidas. Espere um minuto e tente de novo.' }), true
       if (!stripe()) return json(res, 503, { erro: AINDA_NAO }), true
       const corpo = await corpoCru(req, 10_000)
-      const { plano } = JSON.parse(corpo.toString('utf8') || '{}') as { plano?: unknown }
-      json(res, 200, await abrir(req, u.id, u.email, planoValido(plano) ? plano : 'mensal'))
+      const { plano, portal } = JSON.parse(corpo.toString('utf8') || '{}') as { plano?: unknown; portal?: unknown }
+      json(res, 200, await abrir(req, u.id, u.email, planoValido(plano) ? plano : 'mensal', portal === true))
     } catch (e) {
       if (e instanceof ErroCobranca) json(res, e.status, { erro: e.message })
       else {

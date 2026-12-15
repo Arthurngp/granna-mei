@@ -7,7 +7,8 @@ export type Pagamento = { url: string; tipo: 'checkout' | 'fatura' | 'portal' }
  * Pede ao servidor a página certa da Stripe (Checkout, fatura em aberto ou portal) e devolve o endereço.
  * Qualquer problema vira texto para o cliente ler: cobrança NUNCA derruba a sessão nem expulsa ninguém do painel.
  */
-export async function abrirPagamento(plano: 'mensal' | 'anual'): Promise<Pagamento> {
+/** `portal`: cancelar ou gerenciar. Leva ao portal da Stripe mesmo com fatura em atraso (sem isso, quem atrasou só via a fatura para pagar). */
+export async function abrirPagamento(plano: 'mensal' | 'anual', portal = false): Promise<Pagamento> {
   const { data } = (await supabase?.auth.getSession()) ?? { data: { session: null } }
   const token = data.session?.access_token
   if (!token) throw new Error('Entre na sua conta de novo para continuar.')
@@ -16,7 +17,7 @@ export async function abrirPagamento(plano: 'mensal' | 'anual'): Promise<Pagamen
     r = await fetch(`${API_GRANNINHA}/cobranca/abrir`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ plano }),
+      body: JSON.stringify({ plano, portal }),
     })
   } catch {
     throw new Error('Sem conexão com o servidor. Confira sua internet e tente de novo.')

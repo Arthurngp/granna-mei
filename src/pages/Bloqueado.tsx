@@ -1,17 +1,18 @@
-import { Download, LoaderCircle, LogOut } from 'lucide-react'
+import { Download, LoaderCircle, LogOut, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { Mascote, useAviso } from '../components/ui'
 import { abrirPagamento } from '../lib/cobranca'
 import { PRECO_ANUAL, PRECO_MENSAL } from '../lib/config'
 import { brl, diaCurto, hoje } from '../lib/format'
 import { useApp } from '../lib/store'
-import { baixarTudo } from './Ajustes'
+import { baixarTudo, FaixaExclusao, FolhaExcluir } from './Ajustes'
 
-/** Conta bloqueada: só dá para pagar, baixar os dados ou sair. */
+/** Conta bloqueada: dá para pagar, baixar os dados, cancelar a assinatura, excluir a conta ou sair (o que os termos prometem). */
 export default function Bloqueado() {
   const { s, sair, simularStatus } = useApp()
   const avisar = useAviso()
   const [ocupado, setOcupado] = useState(false)
+  const [excluir, setExcluir] = useState(false)
   const a = s.assinatura
   const valor = a.plano === 'anual' ? PRECO_ANUAL : PRECO_MENSAL
   // Nunca pagou e o teste grátis acabou: dizer "não recebemos o pagamento que venceu" seria falso, ele nunca foi cobrado.
@@ -33,6 +34,22 @@ export default function Bloqueado() {
     }
   }
 
+  // Cancelar vai ao portal da Stripe (que pede a confirmação), nunca à fatura em aberto.
+  const cancelar = async () => {
+    if (s.sessao.demo) {
+      avisar('Assinatura cancelada. Nada mais vai ser cobrado.')
+      return
+    }
+    setOcupado(true)
+    try {
+      const p = await abrirPagamento(a.plano, true)
+      window.location.assign(p.url)
+    } catch (e) {
+      avisar((e as Error).message)
+      setOcupado(false)
+    }
+  }
+
   return (
     <div className="bloq">
       <div>
@@ -43,6 +60,7 @@ export default function Bloqueado() {
             ? `O seu teste grátis terminou em ${diaCurto(a.trialFim)}. Seus lançamentos estão guardados e voltam na hora em que você assinar.`
             : `Não recebemos o pagamento que venceu em ${diaCurto(a.proxCobranca)}. Seus lançamentos estão guardados e voltam na hora em que o pagamento cair.`}
         </p>
+        <FaixaExclusao />
         <div className="card pilha">
           <button type="button" className="btn btn-pri btn-bloco" onClick={() => void pagar()} disabled={ocupado}>
             {ocupado && <LoaderCircle size={18} className="gira" />}
@@ -59,6 +77,17 @@ export default function Bloqueado() {
             <Download size={18} />
             Baixar meus dados
           </button>
+          {!testeAcabou && !a.cancelaEm && (
+            <button type="button" className="btn btn-txt" onClick={() => void cancelar()} disabled={ocupado}>
+              Cancelar assinatura
+            </button>
+          )}
+          {!s.exclusaoEm && (
+            <button type="button" className="btn btn-txt" onClick={() => setExcluir(true)}>
+              <Trash2 size={17} />
+              Excluir minha conta
+            </button>
+          )}
           <button type="button" className="btn btn-txt" onClick={sair}>
             <LogOut size={17} />
             Sair
@@ -72,6 +101,7 @@ export default function Bloqueado() {
           </a>
         </div>
       </div>
+      <FolhaExcluir aberta={excluir} onFechar={() => setExcluir(false)} />
     </div>
   )
 }
