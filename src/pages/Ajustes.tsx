@@ -84,7 +84,6 @@ export default function Ajustes() {
     nCarteira.nome.trim().length >= 2 && (nCarteira.tipo !== 'cartao' || (nCarteira.fechamento > 0 && nCarteira.vencimento > 0 && !!(nCarteira.paga || pagadoras[0])))
   const [nCat, setNCat] = useState<{ nome: string; tipo: 'entrada' | 'saida' }>({ nome: '', tipo: 'saida' })
   const [nFixa, setNFixa] = useState({ descricao: '', valor: 0, dia: 10 })
-  const [confirmaExcluir, setConfirmaExcluir] = useState('')
 
   const usuario = (p: Partial<typeof u>) => mut((a) => ({ ...a, usuario: { ...a.usuario, ...p } }))
   const prefs = (p: Partial<Estado['prefs']>) => mut((a) => ({ ...a, prefs: { ...a.prefs, ...p } }))
@@ -126,20 +125,7 @@ export default function Ajustes() {
       <Topo titulo="Ajustes" />
       <FaixaAssinatura />
 
-      {s.exclusaoEm && (
-        <div className="faixa atraso" role="alert">
-          <span className="cresce">Sua conta será apagada em {diaCurto(s.exclusaoEm)} e a Granninha já parou de responder no WhatsApp. Até lá, dá para desistir.</span>
-          <button
-            type="button"
-            onClick={() => {
-              mut((a) => ({ ...a, exclusaoEm: undefined }))
-              avisar('Exclusão cancelada. Confirme seu número de novo para a Granninha voltar.')
-            }}
-          >
-            Desistir
-          </button>
-        </div>
-      )}
+      <FaixaExclusao />
 
       <div className="grade">
         <section className="card g-6">
@@ -217,10 +203,7 @@ export default function Ajustes() {
               I={Trash2}
               titulo="Excluir minha conta"
               det="Apaga tudo depois de 30 dias"
-              onClick={() => {
-                setConfirmaExcluir('')
-                setAba('excluir')
-              }}
+              onClick={() => setAba('excluir')}
             />
             <Item I={LogOut} titulo="Sair" det={s.sessao.demo ? 'Fechar a demonstração' : 'Encerrar a sessão neste aparelho'} onClick={sair} />
           </section>
@@ -738,51 +721,85 @@ export default function Ajustes() {
         </div>
       </Folha>
 
-      {/* ---------- Excluir conta ---------- */}
-      <Folha
-        aberta={aba === 'excluir'}
-        onFechar={fechar}
-        titulo="Excluir minha conta"
-        pe={
-          <>
-            <button
-              type="button"
-              className="btn btn-perigo btn-bloco"
-              disabled={confirmaExcluir.trim().toUpperCase() !== 'EXCLUIR'}
-              onClick={() => {
-                mut((a) => ({ ...a, exclusaoEm: somaDias(hoje(), 30) }))
-                fechar()
-                avisar('Exclusão agendada para daqui a 30 dias')
-              }}
-            >
-              Excluir minha conta
-            </button>
-            <button type="button" className="btn btn-sec btn-bloco" onClick={fechar}>
-              Manter minha conta
-            </button>
-          </>
-        }
-      >
-        <div className="pilha">
-          <p>
-            A Granninha <b>para de responder no seu WhatsApp agora</b> e seu número fica livre para outra conta. Em <b>30 dias</b> apagamos de vez seus lançamentos, contas e comprovantes.
-          </p>
-          <p>
-            Nesse prazo você ainda entra aqui para desistir. Se desistir, é só confirmar seu número de novo para a Granninha voltar a te atender.
-          </p>
-          <p>
-            Se você assina, a cobrança também para: sua assinatura não renova. Você usa o que já pagou até o fim do período, e se desistir ela volta a renovar sozinha.
-          </p>
-          <button type="button" className="btn btn-sec" onClick={() => baixarTudo(s)}>
-            <Download size={18} />
-            Baixar meus dados antes
-          </button>
-          <label className="campo">
-            <span>Para confirmar, digite EXCLUIR</span>
-            <input className="entrada" value={confirmaExcluir} onChange={(e) => setConfirmaExcluir(e.target.value)} autoCapitalize="characters" autoComplete="off" />
-          </label>
-        </div>
-      </Folha>
+      <FolhaExcluir aberta={aba === 'excluir'} onFechar={fechar} />
     </div>
+  )
+}
+
+/** Quem pediu para excluir: mostra a data e deixa desistir. Também na tela de conta bloqueada. */
+export function FaixaExclusao() {
+  const { s, mut } = useApp()
+  const avisar = useAviso()
+  if (!s.exclusaoEm) return null
+  return (
+    <div className="faixa atraso" role="alert">
+      <span className="cresce">Sua conta será apagada em {diaCurto(s.exclusaoEm)} e a Granninha já parou de responder no WhatsApp. Até lá, dá para desistir.</span>
+      <button
+        type="button"
+        onClick={() => {
+          mut((a) => ({ ...a, exclusaoEm: undefined }))
+          avisar('Exclusão cancelada. Confirme seu número de novo para a Granninha voltar.')
+        }}
+      >
+        Desistir
+      </button>
+    </div>
+  )
+}
+
+/** Confirmação de excluir a conta (digitar EXCLUIR). Também na tela de conta bloqueada, que não chega a Ajustes. */
+export function FolhaExcluir({ aberta, onFechar }: { aberta: boolean; onFechar: () => void }) {
+  const { s, mut } = useApp()
+  const avisar = useAviso()
+  const [confirma, setConfirma] = useState('')
+  const fechar = () => {
+    setConfirma('')
+    onFechar()
+  }
+  return (
+    <Folha
+      aberta={aberta}
+      onFechar={fechar}
+      titulo="Excluir minha conta"
+      pe={
+        <>
+          <button
+            type="button"
+            className="btn btn-perigo btn-bloco"
+            disabled={confirma.trim().toUpperCase() !== 'EXCLUIR'}
+            onClick={() => {
+              mut((a) => ({ ...a, exclusaoEm: somaDias(hoje(), 30) }))
+              fechar()
+              avisar('Exclusão agendada para daqui a 30 dias')
+            }}
+          >
+            Excluir minha conta
+          </button>
+          <button type="button" className="btn btn-sec btn-bloco" onClick={fechar}>
+            Manter minha conta
+          </button>
+        </>
+      }
+    >
+      <div className="pilha">
+        <p>
+          A Granninha <b>para de responder no seu WhatsApp agora</b> e seu número fica livre para outra conta. Em <b>30 dias</b> apagamos de vez seus lançamentos, contas e comprovantes.
+        </p>
+        <p>
+          Nesse prazo você ainda entra aqui para desistir. Se desistir, é só confirmar seu número de novo para a Granninha voltar a te atender.
+        </p>
+        <p>
+          Se você assina, a cobrança também para: sua assinatura não renova. Você usa o que já pagou até o fim do período, e se desistir ela volta a renovar sozinha.
+        </p>
+        <button type="button" className="btn btn-sec" onClick={() => baixarTudo(s)}>
+          <Download size={18} />
+          Baixar meus dados antes
+        </button>
+        <label className="campo">
+          <span>Para confirmar, digite EXCLUIR</span>
+          <input className="entrada" value={confirma} onChange={(e) => setConfirma(e.target.value)} autoCapitalize="characters" autoComplete="off" />
+        </label>
+      </div>
+    </Folha>
   )
 }

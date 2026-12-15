@@ -19,10 +19,10 @@ export default function Assinatura() {
   const [confirmando, setConfirmando] = useState(params.get('pagamento') === 'ok' && !s.sessao.demo)
 
   /** Leva para a página certa da Stripe (Checkout, fatura em aberto ou portal). Erro vira aviso; nunca desloga. */
-  const irParaStripe = async () => {
+  const irParaStripe = async (portal = false) => {
     setOcupado(true)
     try {
-      const p = await abrirPagamento(plano)
+      const p = await abrirPagamento(plano, portal)
       window.location.assign(p.url)
     } catch (e) {
       avisar((e as Error).message)
@@ -239,8 +239,8 @@ export default function Assinatura() {
               style={{ color: 'var(--out)' }}
               onClick={() => {
                 setCancelar(false)
-                // Na conta de verdade o cancelamento é feito no portal da Stripe, que pede a confirmação lá.
-                if (!s.sessao.demo) return void irParaStripe()
+                // Na conta de verdade o cancelamento é feito no portal da Stripe, que pede a confirmação lá (mesmo com fatura em atraso).
+                if (!s.sessao.demo) return void irParaStripe(true)
                 avisar(`Assinatura cancelada. Você usa até ${diaCurto(a.proxCobranca)}.`)
               }}
             >
