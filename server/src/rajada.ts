@@ -62,6 +62,9 @@ export function ehSozinha(texto: string): boolean {
   if (/^\d$/.test(t)) return true
   if (/\b\d{6}\b/.test(t) && t.length <= 60) return true // código de confirmação do número
   if (/^desfa[zç]/i.test(t)) return true
+  // "50 mercado" + "apaga o último" juntos, a IA lia os dois de uma vez e apagava o lançamento de antes (auditoria A13). Só com objeto:
+  // o verbo solto ("apaga" / "o de 50") é começo de frase e continua juntando.
+  if (/^((apag|exclu|cancel|remov)\S*|tira)\s+\S/i.test(t)) return true
   if (ehSair(t)) return true
   // "pode anotar", "lança isso" e "esquece" NÃO entram aqui: sem pergunta em aberto são começo de frase ("lança isso" + "10 reais"). Com pergunta em
   // aberto, quem as separa é o `primeiraSozinha` de agrupar().
