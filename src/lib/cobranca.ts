@@ -24,5 +24,7 @@ export async function abrirPagamento(plano: 'mensal' | 'anual', portal = false):
   }
   const j = (await r.json().catch(() => ({}))) as Partial<Pagamento> & { erro?: string }
   if (!r.ok || !j.url) throw new Error(j.erro || 'Não consegui abrir o pagamento agora. Tente de novo em instantes.')
+  // Servidor anterior à A7 ignora `portal` e devolve a fatura ou um Checkout: quem pediu para cancelar nunca vai parar numa tela de pagar.
+  if (portal && j.tipo !== 'portal') throw new Error('Não consegui abrir o cancelamento agora. Tente de novo mais tarde.')
   return { url: j.url, tipo: j.tipo ?? 'checkout' }
 }
