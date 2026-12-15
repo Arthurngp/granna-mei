@@ -202,6 +202,18 @@ await caso('outra mensagem no lugar da resposta: a pergunta é deixada de lado e
   assert.equal(lancsU1().length, 1)
 })
 
+await caso('a conta da correção sumiu antes da resposta: responder 1 não desfaz o anterior (o banco recusaria o novo, A19)', async () => {
+  servico()
+  iaErra()
+  await msg('recebi 290 no pix')
+  await msg(CORRECAO)
+  const i = E.tabelas.carteiras.findIndex((c) => c.user_id === U1 && c.id === 'nubank')
+  E.tabelas.carteiras.splice(i, 1)
+  const r = await msg('1')
+  assert.match(r, /não existe mais, então não mexi em nada/)
+  assert.equal(lancsU1().length, 1, 'o anterior continua')
+  assert.equal(lancsU1()[0].categoria_id, 'outras-entradas')
+})
 await caso('se o anterior foi desfeito no meio, responder 1 não mexe em nada', async () => {
   servico()
   iaErra()

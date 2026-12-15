@@ -1410,6 +1410,11 @@ async function resolverDuplicata(userId: string, ctx: Contexto, acoes: Acao[], a
   if (!ult || ult.id !== anteriorMsg) {
     return { status: 'ok', resposta: 'Não achei mais aquele lançamento para corrigir, então não mexi em nada. Se quiser, me manda de novo do jeito certo.', efeitos: {}, intencao: 'corrigir', texto, tokens }
   }
+  // A conta do novo sumiu nesse meio tempo (pergunta aberta, conta tirada): o banco recusaria o novo DEPOIS de desfazer o antigo (A19). Confere antes.
+  const contas = new Set(ctx.carteiras.map((c) => c.id))
+  if (acoes.some((a) => (a.carteira_id && !contas.has(a.carteira_id)) || (a.carteira_destino_id && !contas.has(a.carteira_destino_id)))) {
+    return { status: 'ok', resposta: 'A conta desse lançamento não existe mais, então não mexi em nada. Me manda de novo dizendo de qual conta foi.', efeitos: {}, intencao: 'corrigir', texto, tokens }
+  }
   const antes = await lancsDe(userId, ult.efeitos.lancamentos ?? [])
   await reverter(userId, ult.efeitos)
   await sb.from('mensagens').update({ desfeita: true }).eq('id', ult.id).eq('user_id', userId)

@@ -145,7 +145,12 @@ async function gravaLista<T extends { id: string }>(tabela: string, antes: T[], 
       }
     }
   }
-  for (let i = 0; i < p.sumiu.length; i += 200) erro((await sb.from(tabela).delete().in('id', p.sumiu.slice(i, i + 200))).error)
+  for (let i = 0; i < p.sumiu.length; i += 200) {
+    const r = await sb.from(tabela).delete().in('id', p.sumiu.slice(i, i + 200))
+    // Chave estrangeira (A19): a carteira ganhou lançamento pelo WhatsApp depois que o painel leu. É um conflito: recarrega e avisa.
+    if (r.error?.code === '23503') throw new ErroConflito(tabela)
+    erro(r.error)
+  }
 }
 
 /** Grava no banco a diferença entre dois estados. Lança erro se algo for recusado. */

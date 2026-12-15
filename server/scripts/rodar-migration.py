@@ -8,6 +8,9 @@ Arthur, pelo terminal (a sessão de IA não aplica DDL em produção).
     /usr/bin/python3 -I server/scripts/rodar-migration.py --aplicar oferta
     /usr/bin/python3 -I server/scripts/rodar-migration.py --aplicar avisos
 
+  carteirafk 20261215200000_lancamento_carteira_fk.sql   auditoria A19: lançamento não aponta para carteira que não existe (chave estrangeira, NO ACTION).
+          Apagar carteira em uso passa a ser recusado; a exclusão de conta (cascata) continua. Nenhuma linha muda. O ANTES mostra os órfãos: precisa dar 0.
+          Rodar DEPOIS do servidor e do painel novos (trava da última conta no /editar e aviso de conflito no painel) e depois do backup.
   mei 20261215180000_perfil_mei.sql   pergunta "Você é MEI?" (2026-12-15): coluna nova perfis.mei (null = não respondeu) e o cliente pode gravá-la.
           Quem já tem o lembrete do DAS fica marcado como MEI (não ouve a pergunta de novo); ninguém mais muda. Sem ela o painel e o servidor
           seguem como hoje (não perguntam). Compatível com tudo que está no ar.
@@ -113,9 +116,15 @@ MIGRATIONS = {
     "interacoes": "20261210130000_admin_interacoes.sql",
     "cortesiastripe": "20261215050000_admin_cortesia_stripe.sql",
     "mei": "20261215180000_perfil_mei.sql",
+    "carteirafk": "20261215200000_lancamento_carteira_fk.sql",
 }
 # O que olhar antes e depois de cada uma.
 CONFERE = {
+    # As duas chaves existem? Quantos lançamentos apontam para carteira que não existe (precisa ser 0 para a migration entrar)?
+    "carteirafk": """select
+        (select count(*) from pg_constraint where conname in ('lancamentos_carteira_fk', 'lancamentos_carteira_destino_fk')) as chaves,
+        (select count(*) from public.lancamentos l where not exists (select 1 from public.carteiras c where c.user_id = l.user_id and c.id = l.carteira_id)
+           or (l.carteira_destino_id is not null and not exists (select 1 from public.carteiras c where c.user_id = l.user_id and c.id = l.carteira_destino_id))) as orfaos""",
     # A coluna existe e o cliente pode gravá-la? (has_column_privilege daria erro sem a coluna; por isso o information_schema.)
     "mei": """select
         (select count(*) from information_schema.columns where table_schema='public' and table_name='perfis' and column_name='mei') as coluna,

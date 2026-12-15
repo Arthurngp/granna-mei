@@ -378,9 +378,17 @@ await caso('PEDIDO DO ARTHUR (2026-12-10): /ajuda no meio do cadastro manda a li
   assert.equal(estado()?.etapa, 'saldo', 'o cadastro segue na mesma pergunta')
   assert.match(await fala('150'), /Tem mais alguma conta/)
 })
+await caso('/editar não tira a única conta (sem ela o gasto iria para conta nenhuma, A19)', async () => {
+  semearNova(); await confirmar(); await fala('4'); await fala('nubank'); await fala('150')
+  await fala('/editar')
+  assert.match(await fala('tira o nubank'), /é a sua única conta/)
+  assert.ok(carteira('Nubank'), 'a conta continua')
+})
 await caso('/editar não apaga conta que já tem lançamento', async () => {
   semearNova(); await confirmar(); await fala('4'); await fala('nubank'); await fala('150')
   E.tabelas.lancamentos.push({ user_id: NOVA, id: 'l-x', tipo: 'saida', valor: 10, data: HOJE, descricao: 'x', carteira_id: carteira('Nubank')!.id })
+  // Uma segunda conta: com o Nubank sendo a única, a trava da última conta responderia antes.
+  E.tabelas.carteiras.push({ user_id: NOVA, id: 'w-inter', nome: 'Inter', tipo: 'banco', saldo_inicial: 0, padrao: false })
   await fala('/editar')
   assert.match(await fala('apaga o nubank'), /já tem coisa anotada/)
   assert.ok(carteira('Nubank'))

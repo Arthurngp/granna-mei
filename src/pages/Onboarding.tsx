@@ -272,6 +272,10 @@ export default function Onboarding() {
           cs.push({ id: k.id, nome: k.nome.trim().toLowerCase().startsWith('cartão') ? k.nome.trim() : `Cartão ${k.nome.trim()}`, tipo: 'cartao', saldoInicial: 0, padrao: false, fechamento: k.fechamento, vencimento: k.vencimento, contaPagamentoId: k.pagaCom })
         }
       }
+      // Carteira com lançamento não sai, mesmo desmarcada (a mesma regra do Ajustes; o banco também recusa, A19).
+      for (const c of a.carteiras) {
+        if (!cs.some((x) => x.id === c.id) && a.lancamentos.some((l) => l.carteiraId === c.id || l.carteiraDestinoId === c.id)) cs.push({ ...c, padrao: false })
+      }
       const idFixa = (id: string) => (a.fixas.some((x) => x.id === id) ? id : `fx-${id}`)
       const fx: Fixa[] = fixas.filter((f) => f.on).map((f) => ({ id: idFixa(f.id), descricao: f.nome.trim(), valor: f.valor, dia: f.dia, categoriaId: f.categoriaId, das: f.das }))
       // Contas: as que já existem ficam. Fixa que já existia segue a regra do Ajustes: mudou, as contas abertas acompanham (mudarFixa); saiu,
