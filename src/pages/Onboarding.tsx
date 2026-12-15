@@ -5,11 +5,12 @@ import { IconeCarteira } from '../components/Shell'
 import { CampoDinheiro, Chave, Mascote, Seg, type Pose } from '../components/ui'
 import { FAIXAS_FATURAMENTO, fluxoWhats, linkWhats, OCUPACAO_MIN, RAMOS, UFS } from '../lib/config'
 import { evento } from '../lib/eventos'
+import { mudarFixa } from '../lib/fixas'
 import { salvarOnboardingVia, salvarPerfilPublico, type PerfilPublico } from '../lib/remoto'
 import { documentoValido, hoje, mascaraCnpj, mascaraFone, mesAtual, primeiroNome, somaMeses, vencimentoNoMes } from '../lib/format'
 import { categoriasDoRamo } from '../lib/seed'
 import { novoId, useApp } from '../lib/store'
-import type { Carteira, Conta, Fixa, TipoCarteira } from '../lib/tipos'
+import type { Carteira, Conta, Estado, Fixa, TipoCarteira } from '../lib/tipos'
 
 const ICONE_RAMO: Record<string, typeof Brush> = { beleza: Brush, alimentacao: Utensils, comercio: ShoppingBag, servicos: Wrench, obras: HardHat, transporte: Car, moda: Shirt, outro: Sparkles }
 
@@ -139,7 +140,7 @@ export default function Onboarding() {
     return [
       ...base.map((b) => {
         const f = s.fixas.find((x) => x.id === `fx-${b.id}`)
-        return f ? { ...b, nome: f.descricao, on: true, valor: f.valor, dia: f.dia } : { ...b, on: false }
+        return f ? { ...b, nome: f.descricao, on: true, valor: f.valor, dia: f.dia, categoriaId: f.categoriaId ?? b.categoriaId } : { ...b, on: false }
       }),
       ...s.fixas
         .filter((f) => !base.some((b) => `fx-${b.id}` === f.id))
@@ -149,8 +150,8 @@ export default function Onboarding() {
   // O resumo da semana ainda não existe: a tela não o oferece mais, e o perfil segue gravando o padrão de sempre (segunda, 08:00).
   const resumoDia = 1
   const resumoHora = '08:00'
-  const [lembreteHora, setLembreteHora] = useState('09:00')
-  const [antecedencia, setAntecedencia] = useState('1')
+  const [lembreteHora, setLembreteHora] = useState(s.prefs.lembreteHora)
+  const [antecedencia, setAntecedencia] = useState(String(s.prefs.antecedencia))
 
   const foneOk = fone.replace(/\D/g, '').length >= 10
   /**
@@ -273,8 +274,21 @@ export default function Onboarding() {
       }
       const idFixa = (id: string) => (a.fixas.some((x) => x.id === id) ? id : `fx-${id}`)
       const fx: Fixa[] = fixas.filter((f) => f.on).map((f) => ({ id: idFixa(f.id), descricao: f.nome.trim(), valor: f.valor, dia: f.dia, categoriaId: f.categoriaId, das: f.das }))
-      // Contas: as que já existem ficam (abertas e pagas); só a fixa nova ganha as contas dos próximos meses.
-      const contas: Conta[] = [...a.contas]
+      // Contas: as que já existem ficam. Fixa que já existia segue a regra do Ajustes: mudou, as contas abertas acompanham (mudarFixa); saiu,
+      // só as abertas saem. Paga não se toca. Só a fixa nova ganha as contas dos próximos meses.
+      const ficam = new Set(fx.map((f) => f.id))
+      let b: Estado = { ...a, contas: a.contas.filter((c) => !(c.status === 'aberta' && c.fixaId && a.fixas.some((x) => x.id === c.fixaId) && !ficam.has(c.fixaId))) }
+      for (const f of fx) {
+        const velha = a.fixas.find((x) => x.id === f.id)
+        if (!velha) continue
+        const p = {
+          ...(velha.descricao !== f.descricao ? { descricao: f.descricao } : {}),
+          ...(velha.valor !== f.valor ? { valor: f.valor } : {}),
+          ...(velha.dia !== f.dia ? { dia: f.dia } : {}),
+        }
+        if (Object.keys(p).length) b = mudarFixa(b, f.id, p)
+      }
+      const contas: Conta[] = [...b.contas]
       for (const f of fx.filter((f) => !a.fixas.some((x) => x.id === f.id))) {
         for (let k = 0; k < 3; k++) {
           const venc = vencimentoNoMes(somaMeses(mesAtual(), k), f.dia)
@@ -335,7 +349,7 @@ export default function Onboarding() {
       usuario: { ...a.usuario, whats: fone },
       categorias: categoriasDoRamo(a.categorias, a.usuario.ramo || 'outro'),
       carteiras: a.carteiras.length ? a.carteiras : [{ id: 'banco', nome: 'Conta do banco', tipo: 'banco', saldoInicial: 0, padrao: true }],
-      prefs: { ...a.prefs, resumoDia, resumoHora, lembreteHora: '09:00', antecedencia: 1 },
+      prefs: { ...a.prefs, resumoDia, resumoHora },
     }))
     if (!s.sessao.demo) void salvarOnboardingVia('whats')
   }
