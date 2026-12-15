@@ -268,6 +268,8 @@ async function entregar(para: string, texto: string, msgId?: string): Promise<vo
 function corpo(req: IncomingMessage, limite = 2_000_000): Promise<string> {
   return new Promise((ok, falha) => {
     let t = ''
+    // Sem isto cada pedaço vira texto sozinho: um acento cortado entre dois pedaços estraga o corpo e a assinatura não bate.
+    req.setEncoding('utf8')
     req.on('data', (c) => {
       t += c
       if (t.length > limite) {
@@ -400,6 +402,7 @@ export function iniciar(porta = PORTA) {
       if (req.method === 'POST' && url.pathname === '/webhook') {
         const bruto = await corpo(req)
         if (!assinaturaValida(bruto, req.headers['x-webhook-signature'] as string | undefined)) {
+          console.error('[webhook] assinatura não bate: recusado com 401,', bruto.length, 'caracteres')
           res.writeHead(401).end()
           return
         }
