@@ -84,7 +84,8 @@ export interface Fatura {
 export interface Estado {
   versao: number
   sessao: { logado: boolean; onboarding: boolean; demo: boolean; passo: number }
-  usuario: { nome: string; email: string; negocio: string; cnpj: string; whats: string; ramo: string; verificado: boolean; foto?: string }
+  /** mei: true ou false é a resposta de "Você é MEI?"; null, ainda não respondeu; undefined, o banco ainda não tem a coluna (mostra o MEI como antes). */
+  usuario: { nome: string; email: string; negocio: string; cnpj: string; whats: string; ramo: string; verificado: boolean; foto?: string; mei?: boolean | null }
   carteiras: Carteira[]
   categorias: Categoria[]
   lancamentos: Lancamento[]

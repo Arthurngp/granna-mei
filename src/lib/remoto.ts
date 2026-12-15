@@ -41,6 +41,8 @@ function perfilDe(s: Estado): Linha {
     resumo_dia: s.prefs.resumoDia, resumo_hora: s.prefs.resumoHora, lembrete_hora: s.prefs.lembreteHora, antecedencia: s.prefs.antecedencia, ocultar: s.prefs.ocultar,
     contador_nome: s.contador.nome, contador_email: s.contador.email, contador_whats: s.contador.whats, contador_auto: s.contador.auto,
     exclusao_em: s.exclusaoEm ?? null,
+    // Sem a coluna perfis.mei no banco (migration 20261215180000 ainda não rodou), o campo nem vai: o update não pode falhar por ele.
+    ...(s.usuario.mei === undefined ? {} : { mei: s.usuario.mei }),
   }
 }
 
@@ -103,7 +105,7 @@ export async function carregar(email: string): Promise<Estado> {
   return {
     versao: VERSAO,
     sessao: { logado: true, onboarding: !!p.onboarding_feito, demo: false, passo: Number(p.onboarding_passo ?? 0) },
-    usuario: { nome: (p.nome as string) ?? '', email, negocio: (p.negocio as string) ?? '', cnpj: (p.cnpj as string) ?? '', whats: (p.whats as string) ?? '', ramo, verificado: !!p.whats_verificado, foto: (p.foto_path as string) ?? undefined },
+    usuario: { nome: (p.nome as string) ?? '', email, negocio: (p.negocio as string) ?? '', cnpj: (p.cnpj as string) ?? '', whats: (p.whats as string) ?? '', ramo, verificado: !!p.whats_verificado, foto: (p.foto_path as string) ?? undefined, mei: 'mei' in p ? (p.mei as boolean | null) : undefined },
     carteiras: carteiras.map(deCarteira),
     categorias: categorias.length ? categorias.map(deCategoria) : categoriasPadrao(ramo || 'outro'),
     lancamentos: lancs.map(deLancamento).sort((x, y) => (x.data + x.hora < y.data + y.hora ? 1 : -1)),

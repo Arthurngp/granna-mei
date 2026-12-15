@@ -4,20 +4,21 @@ import { Barras, Medidor } from '../components/Graficos'
 import { FaixaAssinatura, Topo } from '../components/Shell'
 import { Mascote, useAviso } from '../components/ui'
 import { faturamentoAno } from '../lib/calc'
-import { LIMITE_MEI } from '../lib/config'
+import { limiteMei } from '../lib/config'
 import { brl, brlCurto, capitaliza, diaCurto, hoje, mesDe, nomeMes, parse, pct, prazo, tipoDocumento } from '../lib/format'
 import { useApp } from '../lib/store'
 
 const MESES_C = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']
 
 export default function MeuMei() {
-  const { s, pagarConta, reabrirConta } = useApp()
+  const { s, mut, pagarConta, reabrirConta } = useApp()
   const avisar = useAviso()
   const h = hoje()
   const ano = h.slice(0, 4)
   const fat = useMemo(() => faturamentoAno(s, ano), [s, ano])
-  const frac = fat.total / LIMITE_MEI
-  const resta = Math.max(0, LIMITE_MEI - fat.total)
+  const limite = limiteMei(Number(ano))
+  const frac = fat.total / limite
+  const resta = Math.max(0, limite - fat.total)
   const mesN = Number(h.slice(5, 7))
   const mesesRestantes = 12 - mesN + 1
 
@@ -40,6 +41,24 @@ export default function MeuMei() {
           ? { pose: 'mei' as const, titulo: 'Atenção ao limite', texto: mesesRestantes > 1 ? `Você ainda pode faturar ${brl(resta)} em ${ano}, cerca de ${brl(resta / mesesRestantes)} por mês até dezembro.` : `Você ainda pode faturar ${brl(resta)} até 31 de dezembro.` }
           : { pose: 'heroi' as const, titulo: 'Dentro do limite, com folga', texto: `Você ainda pode faturar ${brl(resta)} em ${ano}.` }
 
+  if (s.usuario.mei === false)
+    return (
+      <div className="pagina">
+        <Topo titulo="Meu MEI" />
+        <section className="card">
+          <div className="recado">
+            <Mascote pose="duvida" tam={92} />
+            <div className="balao">
+              Você me disse que não é MEI, então escondi o limite de faturamento e o DAS.
+              <div style={{ marginTop: 12 }}>
+                <button type="button" className="btn btn-pri" onClick={() => mut((a) => ({ ...a, usuario: { ...a.usuario, mei: true } }))}>Sou MEI, mostrar</button>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    )
+
   return (
     <div className="pagina">
       <Topo titulo="Meu MEI" sub={s.usuario.cnpj ? `${tipoDocumento(s.usuario.cnpj)} ${s.usuario.cnpj}` : s.usuario.negocio || undefined} />
@@ -50,7 +69,7 @@ export default function MeuMei() {
           <div className="card-cab">
             <h2>Limite de faturamento de {ano}</h2>
           </div>
-          <Medidor frac={frac} texto={pct(frac)} sub={`de ${brlCurto(LIMITE_MEI)}`} />
+          <Medidor frac={frac} texto={pct(frac)} sub={`de ${brlCurto(limite)}`} />
           <div className="duo" style={{ marginTop: 14 }}>
             <div>
               <div className="suave pq">Já faturou</div>
@@ -58,7 +77,7 @@ export default function MeuMei() {
             </div>
             <div>
               <div className="suave pq">No ritmo atual, fecha o ano em</div>
-              <div className={`num ${projecao > LIMITE_MEI ? 'cor-out' : ''}`} style={{ fontWeight: 740, fontSize: 17 }}>{brl(projecao)}</div>
+              <div className={`num ${projecao > limite ? 'cor-out' : ''}`} style={{ fontWeight: 740, fontSize: 17 }}>{brl(projecao)}</div>
             </div>
           </div>
         </section>
@@ -78,7 +97,7 @@ export default function MeuMei() {
           <div className="card-cab">
             <h2>Faturamento mês a mês</h2>
           </div>
-          <Barras labels={MESES_C} series={[{ nome: 'Faturou', cor: '#454C83', valores: fat.porMes }]} teto={{ valor: LIMITE_MEI / 12, rotulo: `Média do limite: ${brlCurto(LIMITE_MEI / 12)}` }} />
+          <Barras labels={MESES_C} series={[{ nome: 'Faturou', cor: '#454C83', valores: fat.porMes }]} teto={{ valor: limite / 12, rotulo: `Média do limite: ${brlCurto(limite / 12)}` }} />
         </section>
 
         <section className="card g-5">

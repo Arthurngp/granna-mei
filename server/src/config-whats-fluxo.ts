@@ -8,7 +8,7 @@
  */
 import { centavosDe, saldosDas } from './saldo.ts'
 import { randomUUID } from 'node:crypto'
-import { falhou, sb, todas } from './banco.ts'
+import { falhou, marcarMei, sb, todas } from './banco.ts'
 import {
   abandonou, bancoConhecido, boasVindas, ehRegime, categoriasPadrao, comValorExato, DAS, ehAdiar, ehAproximado, ehEspecie, ehZerado, negacoes, ehNao, ehPronto, ehPular, ehReacao,
   ehSim, fechamentoDe, lerBanco, lerCartao, lerOcupacao, lerRamo, lerReserva, lerValor,
@@ -601,7 +601,11 @@ async function responderEtapa(userId: string, e: EstadoConfig, texto: string): P
       if (pulou) return { tratou: true, resposta: await irPara(userId, e, 'banco') }
       // "CLT", "autônomo", "sou empresário": ainda não é a profissão. Pergunta o que faz (conversas reais, 2026-12-10: "CLT" virava a ocupação).
       // "sou MEI" já responde a pergunta do MEI lá no DAS: lá vem direto a do lembrete.
-      if (ehRegime(t)) return { tratou: true, resposta: await irPara(userId, e, 'ocupacao', { regime: true, ...(/\b(mei|microempreendedor\w*)\b/.test(norm(t)) ? { mei: true } : {}) }) }
+      if (ehRegime(t)) {
+        const sou = /\b(mei|microempreendedor\w*)\b/.test(norm(t))
+        if (sou) await marcarMei(userId, true)
+        return { tratou: true, resposta: await irPara(userId, e, 'ocupacao', { regime: true, ...(sou ? { mei: true } : {}) }) }
+      }
       const ramo = lerRamo(t)
       if (ramo === 'outro') {
         await porRamo(userId, 'outro', null)
@@ -929,8 +933,10 @@ async function responderEtapa(userId: string, e: EstadoConfig, texto: string): P
       const souMei = /^(sim )?(sou|tenho)\b/.test(n) && !/\bnao\b/.test(n)
       const naoSou = /^(nao|n)( sou| tenho)( mei)?( nao)?$|^(nao sou|ainda nao|nao ainda|sou clt|so clt)$/.test(n)
       if (!e.mei && !pulou) {
-        if (naoSou || ehNao(t)) return { tratou: true, resposta: await irPara(userId, e, 'fixas') }
+        // A resposta fica no perfil: o painel e o WhatsApp escondem o limite e o DAS de quem não é MEI (pedido do Arthur, 2026-12-15).
+        if (naoSou || ehNao(t)) { await marcarMei(userId, false); return { tratou: true, resposta: await irPara(userId, e, 'fixas') } }
         if (souMei || ehSim(t)) {
+          await marcarMei(userId, true)
           const novo = { ...e, mei: true, em: agoraIso(), voltas: 0 }
           // "sou MEI, pode lembrar": já responde as duas.
           if (/\b(lembr\w*|pode|quero)\b/.test(n) && !/\b(nao|precisa)\b/.test(n)) { await porDas(userId); return { tratou: true, resposta: juntar(`Combinado, te lembro do DAS todo dia ${DAS.dia}.`, await irPara(userId, novo, 'fixas')) } }
@@ -949,9 +955,10 @@ async function responderEtapa(userId: string, e: EstadoConfig, texto: string): P
         nao = r.d.pular || r.d.sim_nao === 'nao'
         if (!sim && !nao) return naoTratou(uso)
       }
+      if (nao && !e.mei && !pulou) await marcarMei(userId, false)
       if (nao) return { tratou: true, resposta: await irPara(userId, e, 'fixas'), uso }
       // A IA leu "sim" para "Você é MEI?": é o sim do MEI, o lembrete ainda vai ser perguntado.
-      if (!e.mei) { const novo = { ...e, mei: true, em: agoraIso(), voltas: 0 }; await gravar(userId, novo); return { tratou: true, resposta: pergunta(novo), uso } }
+      if (!e.mei) { await marcarMei(userId, true); const novo = { ...e, mei: true, em: agoraIso(), voltas: 0 }; await gravar(userId, novo); return { tratou: true, resposta: pergunta(novo), uso } }
       await porDas(userId)
       return { tratou: true, resposta: juntar(`Combinado, te lembro do DAS todo dia ${DAS.dia}.`, await irPara(userId, e, 'fixas')), uso }
     }

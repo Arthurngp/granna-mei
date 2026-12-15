@@ -4,6 +4,7 @@
  * diretas) e a IA responde a partir dele. Pedido de saldo, entrou/saiu, fixas e vencimentos já são respondidos
  * por código antes de chegar aqui (consultas.ts); isto cobre o resto: categoria, comparação, limite do MEI.
  */
+import { meiDe } from './banco.ts'
 import { carregarBase } from './base.ts'
 import { efetivos, faturas, type MovCartao } from './cartao.ts'
 import { palavrasChave } from './interpretar.ts'
@@ -14,10 +15,12 @@ import { centavosDe } from './saldo.ts'
 import { comoDado, limparSaida, REGRA_DADO } from './seguranca.ts'
 import { VOZ } from './voz.ts'
 
-const LIMITE_MEI = 81000
+/** Limite anual do MEI pelo ano: LC 238/2026 e Resolução CGSN 198/2026. A mesma tabela está em src/lib/config.ts (painel); test/mei.ts confere as duas. */
+export const limiteMei = (ano: number) => (ano >= 2028 ? 140000 : ano === 2027 ? 110000 : 81000)
 const r2 = centavosDe
 
-export function resumoDaBase(b: Base, hoje: string, pergunta = '', termos: string[] = []) {
+/** mei: a resposta de "Você é MEI?" (false esconde o limite; null ou undefined, mostra como antes). */
+export function resumoDaBase(b: Base, hoje: string, pergunta = '', termos: string[] = [], mei?: boolean | null) {
   const sal = saldosDaBase(b)
   const cartoes = b.carteiras.map((c) => ({ id: c.id, tipo: c.tipo, fechamento: c.fechamento, vencimento: c.vencimento }))
   const nomeCart = new Map(b.carteiras.map((c) => [c.id, c.nome]))
@@ -51,6 +54,7 @@ export function resumoDaBase(b: Base, hoje: string, pergunta = '', termos: strin
   }
   const ano = hoje.slice(0, 4)
   const faturamentoAno = b.lancs.filter((l) => l.tipo === 'entrada' && l.data.startsWith(ano)).reduce((a, l) => a + l.valor, 0)
+  const limite = limiteMei(Number(ano))
   const meses = [...porMes.entries()].sort().slice(-13).map(([m, v]) => ({ mes: m, entrou: r2(v.entrou), saiu: r2(v.saiu), sobrou: r2(v.entrou - v.saiu), retiradas: r2(v.retiradas) }))
   const categoriasPorMes = Object.fromEntries(
     [...catMes.entries()].filter(([k]) => k.slice(0, 7) >= meses[Math.max(0, meses.length - 3)]?.mes).map(([k, v]) => [k, Object.fromEntries([...v.entries()].sort((a, c) => c[1] - a[1]).map(([n, x]) => [n, r2(x)]))]),
@@ -102,7 +106,9 @@ export function resumoDaBase(b: Base, hoje: string, pergunta = '', termos: strin
     por_descricao: { mes_atual: { saidas: porDescricao(mes, 'saida'), entradas: porDescricao(mes, 'entrada') }, mes_passado: { saidas: porDescricao(mesPassado, 'saida'), entradas: porDescricao(mesPassado, 'entrada') } },
     contas_fixas: b.fixas.map((f) => ({ descricao: f.descricao, valor: f.valor, dia_do_mes: f.dia })),
     contas_em_aberto: b.contas.slice(0, 80).map((c) => ({ descricao: c.descricao, valor: c.valor, vencimento: c.vencimento, tipo: c.tipo === 'pagar' ? 'a pagar' : 'a receber', atrasada: c.vencimento < hoje })),
-    mei: { faturamento_do_ano: r2(faturamentoAno), limite_anual: LIMITE_MEI, usado: `${Math.round((faturamentoAno / LIMITE_MEI) * 100)}%`, falta: r2(Math.max(0, LIMITE_MEI - faturamentoAno)) },
+    mei: mei === false
+      ? { nao_e_mei: 'A pessoa disse que não é MEI: não fale de limite do MEI nem de DAS. Se ela perguntar, diga que ela marcou que não é MEI e que dá para mudar em Ajustes, no painel.', faturamento_do_ano: r2(faturamentoAno) }
+      : { ano: Number(ano), faturamento_do_ano: r2(faturamentoAno), limite_anual: limite, usado: `${Math.round((faturamentoAno / limite) * 100)}%`, falta: r2(Math.max(0, limite - faturamentoAno)) },
     // Os lançamentos em si, não só os totais: "quando foi o último lançamento", "o que lancei hoje", "quanto o João me pagou" em qualquer mês.
     historico: historicoDaBase(b, hoje, pergunta, termos),
   }
@@ -221,7 +227,8 @@ export function historicoDaBase(b: Base, hoje: string, pergunta = '', termos: st
 }
 
 export async function resumoDoCliente(userId: string, hoje: string, pergunta = '', termos: string[] = []) {
-  return resumoDaBase(await carregarBase(userId), hoje, pergunta, termos)
+  const [b, mei] = await Promise.all([carregarBase(userId), meiDe(userId)])
+  return resumoDaBase(b, hoje, pergunta, termos, mei)
 }
 
 const SISTEMA = `${VOZ}

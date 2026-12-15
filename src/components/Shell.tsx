@@ -20,6 +20,9 @@ const NAV = [
 ]
 
 export function Shell() {
+  const { s } = useApp()
+  // Quem respondeu que não é MEI não vê a tela do MEI (pedido do Arthur, 2026-12-15).
+  const nav = NAV.filter((n) => n.para !== '/mei' || s.usuario.mei !== false)
   return (
     <div className="app">
       <aside className="lateral">
@@ -27,7 +30,7 @@ export function Shell() {
           <img src={`${import.meta.env.BASE_URL}logo-96.png`} alt="" />
           Granninha
         </div>
-        {NAV.map(({ para, rotulo, I }) => (
+        {nav.map(({ para, rotulo, I }) => (
           <NavLink key={para} to={para} end={para === '/'} className={({ isActive }) => `item ${isActive ? 'ativo' : ''}`}>
             <I size={20} />
             {rotulo}
@@ -60,7 +63,7 @@ export function Shell() {
         <Outlet />
       </main>
       <nav className="tabbar" aria-label="Principal">
-        {NAV.map(({ para, rotulo, I }) => (
+        {nav.map(({ para, rotulo, I }) => (
           <NavLink key={para} to={para} end={para === '/'} className={({ isActive }) => (isActive ? 'ativo' : '')}>
             <div className="pilula">
               <I size={21} />

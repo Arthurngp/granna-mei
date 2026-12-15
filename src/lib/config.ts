@@ -1,7 +1,6 @@
 /** Tudo que é número de negócio fica aqui, num lugar só. */
 
-/** Limite de faturamento anual do MEI. */
-export const LIMITE_MEI = 81000
+export { limiteMei } from './mei'
 
 /**
  * Painel fechado para manutenção (pedido do Arthur em 25/11, enquanto o chip do WhatsApp aquece). Com true, toda rota do painel
@@ -54,12 +53,12 @@ export const RAMOS = [
 
 /**
  * Faturamento mensal do negócio, por faixa. Os códigos são os MESMOS da coluna `perfis.faturamento_faixa` (a página Público do
- * admin lê por eles); mudar um código aqui exige mudar a coluna e o admin. A faixa de cima do MEI acompanha o teto mensal (R$ 6.750).
+ * admin lê por eles); mudar um código aqui exige mudar a coluna e o admin. As faixas eram o teto mensal de 2026 (R$ 6.750); o rótulo não fala mais em teto porque ele muda por ano.
  */
 export const FAIXAS_FATURAMENTO = [
   { v: 'ate_2', r: 'Até R$ 2 mil' },
   { v: '2_4', r: 'De R$ 2 mil a R$ 4 mil' },
-  { v: '4_6750', r: 'De R$ 4 mil a R$ 6.750 (teto do MEI)' },
+  { v: '4_6750', r: 'De R$ 4 mil a R$ 6.750' },
   { v: 'acima', r: 'Acima de R$ 6.750' },
   { v: 'prefiro_nao', r: 'Prefiro não dizer' },
 ] as const

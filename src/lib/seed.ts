@@ -188,7 +188,7 @@ export function estadoDemo(): Estado {
   return {
     versao: VERSAO,
     sessao: { logado: true, onboarding: true, demo: true, passo: 6 },
-    usuario: { nome: 'Camila Duarte', email: 'camila@studiocamila.com.br', negocio: 'Studio Camila', cnpj: '41.287.553/0001-90', whats: '(81) 98765-4321', ramo: 'beleza', verificado: true },
+    usuario: { nome: 'Camila Duarte', email: 'camila@studiocamila.com.br', negocio: 'Studio Camila', cnpj: '41.287.553/0001-90', whats: '(81) 98765-4321', ramo: 'beleza', verificado: true, mei: true },
     carteiras: [
       { id: 'banco', nome: 'Conta do banco', tipo: 'banco', saldoInicial: inicial('banco', 3842.5), padrao: true },
       { id: 'dinheiro', nome: 'Dinheiro', tipo: 'dinheiro', saldoInicial: inicial('dinheiro', 415), padrao: false },

@@ -138,7 +138,7 @@ export function Publico() {
           fats.length ? (
             <>
               {fats.map((s) => <BarraH key={s.grupo} nome={nomeGrupo('faturamento', s.grupo)} n={s.pessoas} max={Math.max(...fats.map((x) => x.pessoas))} />)}
-              <p className="rodape-cartao">R$ 6.750 por mês é o teto do MEI (R$ 81 mil por ano). Quem passa dele precisa mudar de enquadramento.</p>
+              <p className="rodape-cartao">R$ 6.750 por mês era o teto do MEI em 2026 (R$ 81 mil por ano). Em 2027 o teto sobe para R$ 110 mil (R$ 9.166 por mês) e, de 2028 em diante, para R$ 140 mil.</p>
             </>
           ) : (
             <p className="texto-ajuda" style={{ margin: 0 }}>Ninguém informou o faturamento ainda.</p>

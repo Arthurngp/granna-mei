@@ -13,6 +13,19 @@ export function falhou(e: { message: string } | null, onde: string) {
   if (e) throw new Error(`${onde}: ${e.message}`)
 }
 
+/** Resposta de "Você é MEI?". undefined: o banco ainda não tem a coluna perfis.mei (migration 20261215180000), e tudo segue como antes. */
+export async function meiDe(userId: string): Promise<boolean | null | undefined> {
+  const { data, error } = await sb.from('perfis').select('*').eq('id', userId).maybeSingle()
+  falhou(error, 'perfil: MEI')
+  return data && 'mei' in data ? (data.mei as boolean | null) : undefined
+}
+
+/** Guarda a resposta de "Você é MEI?". Sem a coluna no banco, a resposta não fica guardada e a conversa segue igual. */
+export async function marcarMei(userId: string, mei: boolean) {
+  const { error } = await sb.from('perfis').update({ mei }).eq('id', userId)
+  if (error && !/'mei' column/.test(error.message)) falhou(error, 'perfil: MEI')
+}
+
 /** Lê todas as linhas, de mil em mil: o banco corta cada resposta em 1000 (max-rows do PostgREST) sem avisar. A consulta precisa de ordem estável. */
 export async function todas<T>(consulta: (de: number, ate: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>, onde: string): Promise<T[]> {
   const r: T[] = []
