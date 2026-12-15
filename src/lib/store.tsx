@@ -62,6 +62,7 @@ interface Ctx {
   gerarCodigo: () => Promise<string | null>
   /** Confere no banco se a Granninha já confirmou o número (o cliente mandou o código). */
   checarConfirmado: () => Promise<boolean>
+  aceitarTermos: () => Promise<void>
   entrarDemo: () => void
   sair: () => void
   pagarConta: (id: string, carteiraId?: string) => void
@@ -339,6 +340,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (s.sessao.demo || !supabase) return String(Math.floor(100000 + Math.random() * 900000))
         const { data, error } = await supabase.rpc('gerar_codigo_whats')
         return error ? null : (data as string)
+      },
+      aceitarTermos: async () => {
+        // Versão e hora gravadas pelo banco (registrar_aceite); o painel nem tem permissão de escrever essas colunas. Se falhar, a pessoa
+        // segue assim mesmo e a tela volta na próxima entrada: ninguém fica preso fora dos próprios dados por falha nossa.
+        const r = !s.sessao.demo && supabase ? await supabase.rpc('registrar_aceite', { p_versao: TERMOS_VERSAO }) : null
+        if (r?.error) console.error('[termos] aceite não gravado:', r.error.message)
+        mut((a) => ({ ...a, usuario: { ...a.usuario, termos: TERMOS_VERSAO } }))
       },
       checarConfirmado: async () => {
         if (s.sessao.demo || !supabase || !userId.current) return s.usuario.verificado

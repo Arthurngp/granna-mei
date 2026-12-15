@@ -9,8 +9,9 @@ export { limiteMei } from './mei'
 export const MANUTENCAO = false
 
 /**
- * Versão dos termos de uso e da política de privacidade (site/termos.html e site/privacidade.html). O cadastro grava essa versão
- * e a hora do aceite em auth.users.raw_user_meta_data -> termos. Mudou o texto de forma relevante: subir o número aqui e no topo das páginas.
+ * Versão dos termos de uso e da política de privacidade (site/termos.html e site/privacidade.html). O cadastro manda essa versão nos
+ * metadados e o banco a grava em perfis.termos_versao com a hora dele; quem não tem a versão atual vê a tela de aceite (AceiteTermos).
+ * Mudou o texto de forma relevante: subir o número aqui e no topo das páginas.
  */
 export const TERMOS_VERSAO = '1 (2026-12-14)'
 
