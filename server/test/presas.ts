@@ -80,8 +80,11 @@ async function postar(ev: unknown): Promise<{ st: number; ms: number }> {
   return { st: r.status, ms: Date.now() - t0 }
 }
 
-/** Espera a fila do servidor terminar (o webhook responde antes de processar). */
-async function esperar(cond: () => boolean, limite = 3000) {
+/**
+ * Espera a fila do servidor terminar (o webhook responde antes de processar). O limite só pesa quando a condição nunca chega: 3 s
+ * estourava com a máquina carregada (15/12, "IA voltou" caiu assim sem defeito nenhum) e a espera voltava calada para o assert.
+ */
+async function esperar(cond: () => boolean, limite = 10_000) {
   const fim = Date.now() + limite
   while (Date.now() < fim) {
     if (cond()) return
@@ -275,7 +278,7 @@ await caso('o que este processo está tratando agora fica de fora da varredura',
   l.criado_em = new Date(Date.now() - 2000).toISOString()
   const log = await varrerPresas(varredura)
   assert.deepEqual(log, [], 'a varredura não disputa com a fila local')
-  await esperar(() => envios.length > 0, 2000)
+  await esperar(() => envios.length > 0)
   assert.equal(lancsU1().length, 1)
 })
 
@@ -428,12 +431,15 @@ await caso('se a cliente já relançou no meio, a retomada descarta em silêncio
   // "envios.length > 0" já valia por envio de antes, e a resposta chegava depois da contagem (instável, 2026-12-08).
   await esperar(() => lancsU1().length > 0 && envios.length > enviosAntes && linha('IA-3-DENOVO')?.status === 'ok')
   assert.equal(lancsU1().length, 1)
+  // Conta só depois que tudo parar: um envio ainda em andamento chegando depois daqui parece "pergunta do nada" (caiu no CI em 15/12;
+  // a mensagem do assert agora diz o que foi enviado, se cair de novo).
+  await aquietar()
 
   const envios0 = envios.length
   await varrerRetomarIA({ ...varredura, buscar: varredura.buscarRetomarIA })
-  await esperar(() => linha('IA-3')?.status !== 'erro', 2000)
+  await esperar(() => linha('IA-3')?.status !== 'erro')
   assert.equal(lancsU1().length, 1, 'não vira lançamento em dobro')
-  assert.equal(envios.length, envios0, 'e não manda pergunta do nada para a cliente')
+  assert.equal(envios.length, envios0, 'e não manda pergunta do nada para a cliente: ' + JSON.stringify(envios.slice(envios0).map((e) => e.texto)))
   assert.equal(linha('IA-3')?.intencao, 'retomada_duplicada')
 })
 
