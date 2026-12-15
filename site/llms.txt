@@ -1,6 +1,6 @@
 # Granninha
 
-> Controle financeiro para MEI (microempreendedor individual) pelo WhatsApp. A pessoa manda uma mensagem, um áudio, a foto do comprovante ou um PDF para a assistente Granninha, que lança entradas e gastos, separa o que é da casa e o que é do negócio, mostra as contas a pagar e acompanha o limite de faturamento anual do MEI (R$ 81 mil). Instagram: @granninha (https://www.instagram.com/granninha/). Produto da Amplasoft (AMPLASOFT INTELIGENCIA COMERCIAL LTDA, CNPJ 65.782.493/0001-04).
+> Controle financeiro para MEI (microempreendedor individual) pelo WhatsApp. A pessoa manda uma mensagem, um áudio, a foto do comprovante ou um PDF para a assistente Granninha, que lança entradas e gastos, separa o que é da casa e o que é do negócio, mostra as contas a pagar e acompanha o limite de faturamento anual do MEI (R$ 81 mil em 2026 e R$ 110 mil a partir de 2027). Instagram: @granninha (https://www.instagram.com/granninha/). Produto da Amplasoft (AMPLASOFT INTELIGENCIA COMERCIAL LTDA, CNPJ 65.782.493/0001-04).
 
 - Site: https://granninha.com.br/
 - Criar conta: https://granninha.com.br/painel/criar-conta
@@ -19,7 +19,7 @@
 - [Como controlar o financeiro do MEI pelo WhatsApp](https://granninha.com.br/mei/como-controlar-o-financeiro-do-mei-pelo-whatsapp): Passo a passo para controlar entradas, gastos, contas e o limite do MEI pelo WhatsApp, sem planilha e sem aplicativo novo.
 - [Como separar o dinheiro pessoal do dinheiro do MEI](https://granninha.com.br/mei/como-separar-dinheiro-pessoal-e-do-mei): Por que misturar as contas de casa com as do MEI esconde o lucro e como separar as duas coisas mesmo usando a mesma conta no banco.
 - [Como saber o lucro do MEI todo mês](https://granninha.com.br/mei/como-saber-o-lucro-do-mei): Faturamento não é lucro. Veja como calcular quanto o seu MEI realmente lucra no mês, separando gastos do negócio e gastos pessoais.
-- [Limite de faturamento do MEI: como acompanhar](https://granninha.com.br/mei/limite-de-faturamento-do-mei-como-acompanhar): O MEI pode faturar até R$ 81 mil por ano. Veja como acompanhar o faturamento mês a mês e quanto falta para o limite.
+- [Limite de faturamento do MEI em 2026 e 2027: como acompanhar](https://granninha.com.br/mei/limite-de-faturamento-do-mei-como-acompanhar): O limite do MEI é R$ 81 mil em 2026 e sobe para R$ 110 mil em 2027. Veja como acompanhar o faturamento mês a mês e quanto falta para o limite.
 - [Como não esquecer de pagar o DAS do MEI](https://granninha.com.br/mei/como-nao-esquecer-de-pagar-o-das-do-mei): O DAS do MEI vence todo dia 20. Veja como ter o DAS sempre à vista, todo mês, e evitar multa e juros por atraso.
 - [Como não atrasar as contas do MEI e parar de pagar multa](https://granninha.com.br/mei/como-nao-atrasar-contas-do-mei): Aluguel, internet, fornecedor e DAS em dia: veja como ter o vencimento de cada conta à vista e parar de pagar multa por esquecimento.
 - [Alternativa à planilha financeira para MEI](https://granninha.com.br/mei/alternativa-a-planilha-financeira-para-mei): Cansou da planilha de controle financeiro? Veja como controlar o MEI por mensagem no WhatsApp e ainda baixar seus dados em planilha quando quiser.

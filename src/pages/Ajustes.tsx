@@ -285,6 +285,17 @@ export default function Ajustes() {
               ))}
             </select>
           </label>
+          {u.mei !== undefined && (
+            <label className="campo">
+              <span>Você é MEI?</span>
+              <select className="entrada" value={u.mei === true ? 'sim' : u.mei === false ? 'nao' : ''} onChange={(e) => usuario({ mei: e.target.value === 'sim' })}>
+                {u.mei === null && <option value="" disabled>Escolha</option>}
+                <option value="sim">Sou MEI</option>
+                <option value="nao">Não sou MEI</option>
+              </select>
+              <small className="suave">Quem não é MEI não vê o limite de faturamento.</small>
+            </label>
+          )}
         </div>
       </Folha>
 

@@ -8,7 +8,7 @@ import { BotaoZap, FaixaAssinatura, IconeCarteira, SeloCategoria, Topo } from '.
 import { IconeOrigem, Mascote, MesNav, Seg, useAviso, Valor, type Pose } from '../components/ui'
 import { caixa, disponivel, doMes, faturamentoAno, porCategoria, saldos, serieDiaria, serieMensal, totais } from '../lib/calc'
 import { faturas } from '../lib/cartao'
-import { LIMITE_MEI, linkWhats } from '../lib/config'
+import { limiteMei, linkWhats } from '../lib/config'
 import { brl, brlCurto, capitaliza, diaCurto, difDias, hoje, mesAtual, nomeMes, pct, prazo, primeiroNome, somaDias, somaMeses } from '../lib/format'
 import { useApp } from '../lib/store'
 
@@ -50,7 +50,9 @@ export default function Inicio() {
   const vazio = s.lancamentos.length === 0
   const nome = primeiroNome(s.usuario.nome)
   const serie = escala === 'mes' ? diaria : mensal
-  const fracMei = fat.total / LIMITE_MEI
+  const limite = limiteMei(Number(h.slice(0, 4)))
+  const fracMei = fat.total / limite
+  const mei = s.usuario.mei
 
   const recado = useMemo((): { pose: Pose; texto: JSX.Element } => {
     // A pagar e a receber vencidos são coisas opostas: somar os dois chamava de "conta atrasada" o dinheiro que devem à cliente.
@@ -65,10 +67,10 @@ export default function Inicio() {
       const soma = devendo.reduce((a, c) => a + c.valor, 0)
       return { pose: 'sino', texto: <>Tem <b>{devendo.length === 1 ? '1 valor a receber atrasado' : `${devendo.length} valores a receber atrasados`}</b>, somando {brl(soma)}. Vale cobrar hoje.</> }
     }
-    if (fracMei >= 0.7) return { pose: 'mei', texto: <>Seu faturamento do ano já passou de <b>{pct(fracMei)} do limite do MEI</b>. Veja quanto falta em Meu MEI antes de chegar perto do teto.</> }
+    if (mei !== false && fracMei >= 0.7) return { pose: 'mei', texto: <>Seu faturamento do ano já passou de <b>{pct(fracMei)} do limite do MEI</b>. Veja quanto falta em Meu MEI antes de chegar perto do teto.</> }
     if (tAnt.saiu > 0 && t.saiu < tAnt.saiu * 0.9) return { pose: 'crescimento', texto: <>Você está gastando <b>menos que no mês passado</b>. Continue assim que sobra mais no fim do mês.</> }
     return { pose: 'cafe', texto: <>Tudo em ordem por aqui. Fez uma venda ou pagou algo? <b>Me manda no WhatsApp</b> que eu anoto.</> }
-  }, [s.contas, h, fracMei, t.saiu, tAnt.saiu])
+  }, [s.contas, h, fracMei, mei, t.saiu, tAnt.saiu])
 
   const alternarConta = (id: string, paga: boolean, desc: string) => {
     if (paga) return reabrirConta(id)
@@ -309,19 +311,40 @@ export default function Inicio() {
               )}
             </section>
 
-            <section className="card g-4 estica">
-              <div className="card-cab">
-                <h2>Limite do MEI</h2>
-                <Link to="/mei" className="lnk">
-                  Meu MEI
-                  <ChevronRight size={16} />
-                </Link>
-              </div>
-              <Medidor frac={fracMei} texto={pct(fracMei)} sub="do limite do ano" />
-              <p className="suave pq" style={{ textAlign: 'center', marginTop: 10 }}>
-                Você faturou <b style={{ color: 'var(--text)' }}>{oculto ? 'R$ ••••' : brl(fat.total)}</b> de {brlCurto(LIMITE_MEI)} em {h.slice(0, 4)}.
-              </p>
-            </section>
+            {mei === null ? (
+              <section className="card g-4 estica" style={{ display: 'grid', alignContent: 'center' }}>
+                <div className="card-cab">
+                  <h2>Você é MEI?</h2>
+                </div>
+                <p className="suave pq">Se for, eu acompanho seu limite de faturamento. Se não for, eu escondo essa parte.</p>
+                <div className="duo" style={{ marginTop: 12 }}>
+                  <button type="button" className="btn btn-pri" onClick={() => mut((a) => ({ ...a, usuario: { ...a.usuario, mei: true } }))}>Sou MEI</button>
+                  <button type="button" className="btn btn-sec" onClick={() => mut((a) => ({ ...a, usuario: { ...a.usuario, mei: false } }))}>Não sou</button>
+                </div>
+              </section>
+            ) : mei === false ? (
+              <section className="card g-4 estica">
+                <div className="card-cab">
+                  <h2>Entrou em {h.slice(0, 4)}</h2>
+                </div>
+                <div className="num" style={{ fontWeight: 740, fontSize: 26, textAlign: 'center', margin: '18px 0 8px' }}>{oculto ? 'R$ ••••' : brl(fat.total)}</div>
+                <p className="suave pq" style={{ textAlign: 'center' }}>Tudo o que entrou no negócio desde janeiro.</p>
+              </section>
+            ) : (
+              <section className="card g-4 estica">
+                <div className="card-cab">
+                  <h2>Limite do MEI</h2>
+                  <Link to="/mei" className="lnk">
+                    Meu MEI
+                    <ChevronRight size={16} />
+                  </Link>
+                </div>
+                <Medidor frac={fracMei} texto={pct(fracMei)} sub="do limite do ano" />
+                <p className="suave pq" style={{ textAlign: 'center', marginTop: 10 }}>
+                  Você faturou <b style={{ color: 'var(--text)' }}>{oculto ? 'R$ ••••' : brl(fat.total)}</b> de {brlCurto(limite)} em {h.slice(0, 4)}.
+                </p>
+              </section>
+            )}
 
             <section className="card g-5">
               <div className="recado">

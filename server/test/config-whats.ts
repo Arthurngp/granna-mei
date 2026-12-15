@@ -292,17 +292,45 @@ await caso('PEDIDO DO ARTHUR (2026-12-10): "Você é MEI?" antes do DAS; quem n�
   assert.equal(await fala('não'), 'Você é MEI?')
   assert.match(await fala('não sou'), /^Última coisa: quais contas chegam todo mês\?/)
   assert.ok(!E.tabelas.fixas.some((f) => f.user_id === NOVA && f.das))
+  assert.equal(perfil().mei, false, 'a resposta fica no perfil: o painel esconde o limite do MEI')
+})
+await caso('PEDIDO DO ARTHUR (2026-12-15): banco ainda sem a coluna "mei": a resposta não fica guardada e o cadastro segue igual', async () => {
+  await ateCartao()
+  E.recusarColuna = 'mei'
+  try {
+    assert.equal(await fala('não'), 'Você é MEI?')
+    assert.match(await fala('não sou'), /^Última coisa: quais contas chegam todo mês\?/)
+  } finally {
+    E.recusarColuna = null
+  }
+  assert.equal(perfil().mei, undefined)
+})
+await caso('"Você é MEI?" respondido com "talvez mais pra frente" (a IA lê pular): fica sem resposta, não vira "não sou MEI"', async () => {
+  await ateCartao()
+  assert.equal(await fala('não'), 'Você é MEI?')
+  ia.regrasConfig = [[/talvez mais pra frente/, { eh_resposta: true, pular: true, sim_nao: null }]]
+  assert.match(await fala('talvez mais pra frente'), /^Última coisa/)
+  assert.equal(perfil().mei, undefined, 'pular não é dizer que não é MEI')
+})
+await caso('"Você é MEI?" respondido com um não que só a IA entende: grava não é MEI', async () => {
+  await ateCartao()
+  assert.equal(await fala('não'), 'Você é MEI?')
+  ia.regrasConfig = [[/trabalho registrado/, { eh_resposta: true, pular: false, sim_nao: 'nao' }]]
+  assert.match(await fala('trabalho registrado numa loja'), /^Última coisa/)
+  assert.equal(perfil().mei, false)
 })
 await caso('"sou MEI, pode lembrar" responde as duas; MEI que não quer lembrete fica sem DAS', async () => {
   await ateCartao()
   await fala('não')
   assert.match(await fala('sou mei, pode lembrar'), /^Combinado, te lembro do DAS todo dia 20\./)
   assert.ok(E.tabelas.fixas.some((f) => f.user_id === NOVA && f.das))
+  assert.equal(perfil().mei, true)
 })
 await caso('quem disse "sou MEI" na profissão não ouve "Você é MEI?" de novo', async () => {
   semearNova(); await confirmar()
   await fala('sou MEI'); await fala('comércio de roupas'); await fala('inter'); await fala('150'); await fala('não'); await fala('não'); await fala('não')
   assert.match(await fala('não'), /^Quer que eu te lembre do DAS \(R\$ 86,05\)/)
+  assert.equal(perfil().mei, true)
 })
 await caso('MEI que não quer o lembrete: sem DAS', async () => {
   await ateCartao()
@@ -310,6 +338,7 @@ await caso('MEI que não quer o lembrete: sem DAS', async () => {
   assert.match(await fala('sim'), /^Quer que eu te lembre do DAS/)
   assert.match(await fala('não'), /^Última coisa/)
   assert.ok(!E.tabelas.fixas.some((f) => f.user_id === NOVA && f.das))
+  assert.equal(perfil().mei, true, 'não querer o lembrete não é dizer que não é MEI')
 })
 await caso('PEDIDO DO ARTHUR (2026-12-10): conta fixa picotada "aluguel" // "1000" // "dia 18" vira uma conta só', async () => {
   ia.regras = [[/aluguel 1000 dia 18/, acoes(acao({ tipo_acao: 'recorrente', valor: 1000, descricao: 'Aluguel', categoria_id: 'aluguel', dia_do_mes: 18, meio: null }))]]
