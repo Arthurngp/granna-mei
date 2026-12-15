@@ -947,15 +947,18 @@ async function responderEtapa(userId: string, e: EstadoConfig, texto: string): P
       let sim = ehSim(t) || (e.mei === true && /^(quero|pode|pode lembrar|lembra|sim lembra)$/.test(n))
       let nao = pulou || ehNao(t)
       let uso: Uso | null = null
+      // Só o "não" dito é "não sou MEI": pular ("depois eu vejo") deixa sem resposta, e o painel pergunta depois.
+      let disseNao = false
       if (!sim && !nao) {
         const r = await entender(userId, e, t)
         uso = r.uso
         if (!r.d || !r.d.eh_resposta) return naoTratou(uso)
         sim = r.d.sim_nao === 'sim'
+        disseNao = r.d.sim_nao === 'nao' && !r.d.pular
         nao = r.d.pular || r.d.sim_nao === 'nao'
         if (!sim && !nao) return naoTratou(uso)
       }
-      if (nao && !e.mei && !pulou) await marcarMei(userId, false)
+      if (disseNao && !e.mei) await marcarMei(userId, false)
       if (nao) return { tratou: true, resposta: await irPara(userId, e, 'fixas'), uso }
       // A IA leu "sim" para "Você é MEI?": é o sim do MEI, o lembrete ainda vai ser perguntado.
       if (!e.mei) { await marcarMei(userId, true); const novo = { ...e, mei: true, em: agoraIso(), voltas: 0 }; await gravar(userId, novo); return { tratou: true, resposta: pergunta(novo), uso } }

@@ -107,7 +107,7 @@ export function resumoDaBase(b: Base, hoje: string, pergunta = '', termos: strin
     contas_fixas: b.fixas.map((f) => ({ descricao: f.descricao, valor: f.valor, dia_do_mes: f.dia })),
     contas_em_aberto: b.contas.slice(0, 80).map((c) => ({ descricao: c.descricao, valor: c.valor, vencimento: c.vencimento, tipo: c.tipo === 'pagar' ? 'a pagar' : 'a receber', atrasada: c.vencimento < hoje })),
     mei: mei === false
-      ? { nao_e_mei: 'A pessoa disse que não é MEI: não fale de limite do MEI nem de DAS. Se ela perguntar, diga que ela marcou que não é MEI e que dá para mudar em Ajustes, no painel.', faturamento_do_ano: r2(faturamentoAno) }
+      ? { nao_e_mei: 'A pessoa disse que não é MEI: não fale do limite de faturamento do MEI. Se ela perguntar do limite, diga que ela marcou que não é MEI e que dá para mudar em Ajustes, no painel.', faturamento_do_ano: r2(faturamentoAno) }
       : { ano: Number(ano), faturamento_do_ano: r2(faturamentoAno), limite_anual: limite, usado: `${Math.round((faturamentoAno / limite) * 100)}%`, falta: r2(Math.max(0, limite - faturamentoAno)) },
     // Os lançamentos em si, não só os totais: "quando foi o último lançamento", "o que lancei hoje", "quanto o João me pagou" em qualquer mês.
     historico: historicoDaBase(b, hoje, pergunta, termos),

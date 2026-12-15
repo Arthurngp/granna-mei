@@ -293,7 +293,7 @@ export default function Ajustes() {
                 <option value="sim">Sou MEI</option>
                 <option value="nao">Não sou MEI</option>
               </select>
-              <small className="suave">Quem não é MEI não vê o limite de faturamento nem o DAS.</small>
+              <small className="suave">Quem não é MEI não vê o limite de faturamento.</small>
             </label>
           )}
         </div>

@@ -316,7 +316,7 @@ export default function Inicio() {
                 <div className="card-cab">
                   <h2>Você é MEI?</h2>
                 </div>
-                <p className="suave pq">Se for, eu acompanho seu limite de faturamento e o DAS. Se não for, eu escondo essa parte.</p>
+                <p className="suave pq">Se for, eu acompanho seu limite de faturamento. Se não for, eu escondo essa parte.</p>
                 <div className="duo" style={{ marginTop: 12 }}>
                   <button type="button" className="btn btn-pri" onClick={() => mut((a) => ({ ...a, usuario: { ...a.usuario, mei: true } }))}>Sou MEI</button>
                   <button type="button" className="btn btn-sec" onClick={() => mut((a) => ({ ...a, usuario: { ...a.usuario, mei: false } }))}>Não sou</button>

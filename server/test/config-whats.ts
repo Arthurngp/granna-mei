@@ -305,6 +305,20 @@ await caso('PEDIDO DO ARTHUR (2026-12-15): banco ainda sem a coluna "mei": a res
   }
   assert.equal(perfil().mei, undefined)
 })
+await caso('"Você é MEI?" respondido com "talvez mais pra frente" (a IA lê pular): fica sem resposta, não vira "não sou MEI"', async () => {
+  await ateCartao()
+  assert.equal(await fala('não'), 'Você é MEI?')
+  ia.regrasConfig = [[/talvez mais pra frente/, { eh_resposta: true, pular: true, sim_nao: null }]]
+  assert.match(await fala('talvez mais pra frente'), /^Última coisa/)
+  assert.equal(perfil().mei, undefined, 'pular não é dizer que não é MEI')
+})
+await caso('"Você é MEI?" respondido com um não que só a IA entende: grava não é MEI', async () => {
+  await ateCartao()
+  assert.equal(await fala('não'), 'Você é MEI?')
+  ia.regrasConfig = [[/trabalho registrado/, { eh_resposta: true, pular: false, sim_nao: 'nao' }]]
+  assert.match(await fala('trabalho registrado numa loja'), /^Última coisa/)
+  assert.equal(perfil().mei, false)
+})
 await caso('"sou MEI, pode lembrar" responde as duas; MEI que não quer lembrete fica sem DAS', async () => {
   await ateCartao()
   await fala('não')

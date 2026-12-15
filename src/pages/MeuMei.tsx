@@ -49,7 +49,7 @@ export default function MeuMei() {
           <div className="recado">
             <Mascote pose="duvida" tam={92} />
             <div className="balao">
-              Você me disse que não é MEI, então escondi o limite de faturamento e o DAS.
+              Você me disse que não é MEI, então escondi o limite de faturamento. Se você tinha o lembrete do DAS, ele continua em Contas e dá para apagar lá.
               <div style={{ marginTop: 12 }}>
                 <button type="button" className="btn btn-pri" onClick={() => mut((a) => ({ ...a, usuario: { ...a.usuario, mei: true } }))}>Sou MEI, mostrar</button>
               </div>
