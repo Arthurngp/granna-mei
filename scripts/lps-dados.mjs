@@ -25,13 +25,16 @@ export const LPS = [
     slug: 'lp5', dor: 'limite do MEI',
     titulo: 'Acompanhe o limite do MEI sem fazer conta',
     h1: ['Acompanhe o limite do MEI', 'sem fazer conta.'],
-    sub: 'A Granninha soma tudo o que entra no seu negócio durante o ano e mostra quanto falta para os R$ 81 mil. Você só manda as vendas por mensagem.',
-    chat: ['Recebi 2.400 de um serviço', anotado('entrada', '2.400,00', 'Serviços · Conta do banco · hoje'), 'Quanto falta pro limite?', 'Faltam R$ 12.700,00 para os R$ 81.000,00 do MEI.'],
+    sub: 'A Granninha soma tudo o que entra no seu negócio durante o ano e mostra quanto falta para o limite do ano (R$ 81 mil em 2026, R$ 110 mil em 2027). Você só manda as vendas por mensagem.',
+    chat: ['Recebi 2.400 de um serviço', anotado('entrada', '2.400,00', 'Serviços · Conta do banco · hoje'), 'Quanto falta pro limite?', 'Faltam R$ 12.700,00 para o limite de R$ 81.000,00 de 2026.'],
     fita: ['quanto faturei no ano?', 'recebi 2.400 de um serviço', 'quanto falta pro limite?', 'vendi 350 no pix', 'faturamento de outubro?', 'recebi 900 em dinheiro'],
     contaH2: 'E todo mês você vê quanto entrou, saiu e sobrou.',
     comoH2: 'Acompanhe o limite do MEI em 3 passos',
     passo2: ['Mande cada venda', 'Pix, dinheiro ou cartão: mande no WhatsApp e a Granninha soma no faturamento do ano.'],
-    faq: ['Como eu sei quanto falta para o limite?', 'Ela soma as entradas do negócio no ano e compara com o limite de R$ 81 mil do MEI. É só perguntar “quanto falta pro limite?” ou abrir o painel.'],
+    faq: [
+      ['O limite do MEI mudou?', 'Mudou. Em 2026 o teto é de R$ 81 mil. Pela Lei Complementar 238/2026, ele sobe para R$ 110 mil em 2027 e, pelo que a lei prevê, para R$ 140 mil a partir de 2028. A Granninha usa o limite do ano em curso, sem você mexer em nada.'],
+      ['Como eu sei quanto falta para o limite?', 'Ela soma as entradas do negócio no ano e compara com o limite do MEI do ano (R$ 81 mil em 2026, R$ 110 mil em 2027). É só perguntar “quanto falta pro limite?” ou abrir o painel.'],
+    ],
     final: 'Comece hoje a acompanhar o limite do seu MEI.',
   },
   {
@@ -57,7 +60,7 @@ export const LPS = [
     contaH2: 'Sem multa no meio, sobra mais no fim do mês.',
     comoH2: 'Contas em dia em 3 passos',
     passo2: ['Mande as contas', 'Conta fixa, boleto ou parcela. A Granninha anota o vencimento e a conta aparece no painel.'],
-    faq: ['Ela me avisa quando uma conta vai vencer?', 'Ainda não. Hoje ela responde ao que você manda: o painel mostra o que vence, e você pode perguntar “o que vence até sexta?” no WhatsApp. Os lembretes automáticos estão sendo finalizados.'],
+    faq: ['Ela me avisa quando uma conta vai vencer?', 'Avisa. Na hora e com a antecedência que você escolhe no painel (no dia, 1 dia antes ou 3 dias antes), ela manda no WhatsApp as contas a pagar que estão vencendo. E você pode perguntar “o que vence até sexta?” quando quiser.'],
     final: 'Comece hoje e veja o que vence.',
   },
   {
@@ -226,7 +229,7 @@ export const LPS = [
     contaH2: 'Uma mensagem por semana e você sabe como o negócio está.',
     comoH2: 'A semana na mão em 3 passos',
     passo2: ['Lance durante a semana', 'Cada venda e cada gasto por mensagem. No domingo, pergunte como foi a semana.'],
-    faq: ['A Granninha manda o resumo sozinha?', 'Ainda não. Hoje ela responde ao que você pergunta: mande “como foi a semana?” quando quiser. O resumo automático está sendo finalizado.'],
+    faq: ['A Granninha manda o resumo sozinha?', 'Não. Ela responde quando você pergunta: mande “como foi a semana?” quando quiser.'],
     final: 'Comece hoje e veja como foi a sua semana.',
   },
   {

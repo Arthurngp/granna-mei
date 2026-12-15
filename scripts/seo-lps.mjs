@@ -35,10 +35,10 @@ export const SEO = {
   },
   lp5: {
     slug: 'limite-de-faturamento-do-mei-como-acompanhar',
-    titulo: 'Limite de faturamento do MEI: como acompanhar',
-    desc: 'O MEI pode faturar até R$ 81 mil por ano. Veja como acompanhar o faturamento mês a mês e quanto falta para o limite.',
+    titulo: 'Limite de faturamento do MEI em 2026 e 2027: como acompanhar',
+    desc: 'O limite do MEI é R$ 81 mil em 2026 e sobe para R$ 110 mil em 2027. Veja como acompanhar o faturamento mês a mês e quanto falta para o limite.',
     guia: ['Como acompanhar o limite de faturamento do MEI', [
-      'O MEI pode faturar até R$ 81 mil por ano, o que dá uma média de R$ 6.750 por mês. No ano em que o CNPJ é aberto, o limite é proporcional aos meses de atividade. Passar desse valor pode tirar você do MEI e gerar imposto a mais, por isso vale acompanhar de perto.',
+      'O limite de faturamento do MEI é de R$ 81 mil em 2026, uma média de R$ 6.750 por mês. A Lei Complementar 238/2026 aumenta esse teto: R$ 110 mil em 2027 (R$ 9.166,67 por mês) e, pelo que a lei prevê, R$ 140 mil a partir de 2028. No ano em que o CNPJ é aberto, o limite é proporcional aos meses de atividade. Passar desse valor pode tirar você do MEI e gerar imposto a mais, por isso vale acompanhar de perto.',
       'O jeito mais seguro é somar todas as entradas do negócio desde janeiro e conferir quanto falta para o limite. Quem só olha o extrato do banco costuma se perder, porque ali estão misturadas entradas pessoais, transferências e devoluções.',
       'Anotando cada venda no dia em que ela acontece, o total do ano está sempre pronto. Aí dá para planejar com antecedência: segurar uma venda grande para janeiro ou conversar com o contador sobre mudar de enquadramento.',
     ]],
@@ -209,7 +209,7 @@ export const SEO = {
     desc: 'Acabou de abrir o MEI? Veja como organizar o financeiro desde o primeiro mês: separar casa e negócio, pagar o DAS e acompanhar o limite.',
     guia: ['Como organizar o financeiro de um MEI recém-aberto', [
       'O primeiro mês do MEI é o melhor momento para criar o hábito de controle. Três cuidados fazem diferença desde o início: separar o dinheiro do negócio do pessoal, pagar o DAS até o dia 20 de cada mês e anotar todo o faturamento.',
-      'No ano em que o CNPJ é aberto, o limite de faturamento é proporcional aos meses de atividade, cerca de R$ 6.750 por mês. Por isso acompanhar desde a primeira venda evita surpresa no fim do ano.',
+      'No ano em que o CNPJ é aberto, o limite de faturamento é proporcional aos meses de atividade: R$ 6.750 por mês em 2026 e R$ 9.166,67 por mês em 2027. Por isso acompanhar desde a primeira venda evita surpresa no fim do ano.',
       'Outras obrigações vêm depois, como a declaração anual até 31 de maio. Com tudo anotado desde o começo, ela fica simples.',
     ]],
   },

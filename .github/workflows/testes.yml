@@ -1,4 +1,4 @@
-# Roda a bateria do servidor em todo PR para a main: check vermelho = não mergear.
+# Roda a bateria do servidor e a conferência do site em todo PR para a main: check vermelho = não mergear.
 # IA e banco são falsos (test/_falsos.ts), então não precisa de segredo nem de rede. O mesmo passo roda em imagens.yml antes de montar a imagem.
 # Alguns testes importam o código do painel (src/lib) e a política (site/privacidade.html); por isso os caminhos abaixo.
 name: Testes
@@ -8,7 +8,8 @@ on:
     paths:
       - 'server/**'
       - 'src/**'
-      - 'site/privacidade.html'
+      - 'site/**'
+      - 'scripts/*.mjs'
       - '.github/workflows/testes.yml'
   workflow_dispatch:
 permissions:
@@ -27,3 +28,14 @@ jobs:
       - name: Conferir os tipos e rodar a bateria do servidor
         working-directory: server
         run: npm ci && npx tsc --noEmit && npm run test:sem-ia
+  # O site não promete o que o sistema não faz e o JSON-LD diz o mesmo que a página (auditoria A15). Sem dependência: só o node.
+  site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Conferir o site
+        run: node scripts/checar-site.mjs

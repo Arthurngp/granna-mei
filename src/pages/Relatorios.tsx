@@ -2,7 +2,7 @@ import { ChevronRight, FileSpreadsheet, FileText, Send } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Barras } from '../components/Graficos'
 import { FaixaAssinatura, Topo } from '../components/Shell'
-import { Chave, Folha, Mascote, Seg, useAviso } from '../components/ui'
+import { Folha, Mascote, Seg, useAviso } from '../components/ui'
 import { caixa, doPeriodo, porCategoria, serieMensal, totais } from '../lib/calc'
 import { baixar, csvLancamentos } from '../lib/exportar'
 import { brl, capitaliza, diaCurto, diasNoMes, hoje, mascaraFone, mesAtual, mesDe, nomeMes, somaMeses } from '../lib/format'
@@ -220,7 +220,7 @@ export default function Relatorios() {
               <div className="meio">
                 <div className="tit">Enviar ao contador</div>
                 <div className="det">
-                  <span>{contadorOk ? `${c.nome}${c.auto ? ' · todo dia 1 automático' : ''}` : 'Cadastre quem recebe'}</span>
+                  <span>{contadorOk ? c.nome : 'Cadastre quem recebe'}</span>
                 </div>
               </div>
               <ChevronRight size={18} className="seta" />
@@ -241,7 +241,7 @@ export default function Relatorios() {
             onClick={() => {
               setFolhaContador(false)
               // O envio direto ainda não existe na conta de verdade: nunca dizer que foi enviado.
-              if (!s.sessao.demo) return avisar('O envio direto ao contador chega em breve. Por enquanto, baixe a planilha ou o PDF e mande para ele.')
+              if (!s.sessao.demo) return avisar('A Granninha ainda não manda direto ao contador. Baixe a planilha ou o PDF e mande para ele.')
               avisar(`Relatório de ${rotuloPeriodo} enviado para ${c.nome}`)
             }}
           >
@@ -251,7 +251,7 @@ export default function Relatorios() {
         }
       >
         <div className="pilha">
-          <p className="suave">O contador recebe o PDF do resumo e a planilha com todos os lançamentos de {rotuloPeriodo}.</p>
+          <p className="suave">Para levar os números de {rotuloPeriodo}, baixe a planilha ou o PDF acima e mande para ele. Aqui fica guardado o contato.</p>
           <label className="campo">
             <span>Nome do contador</span>
             <input className="entrada" value={c.nome} onChange={(e) => mudaContador({ nome: e.target.value })} placeholder="Ex.: Sérgio Contabilidade" />
@@ -265,13 +265,6 @@ export default function Relatorios() {
             <input className="entrada num" type="tel" inputMode="tel" value={c.whats} onChange={(e) => mudaContador({ whats: mascaraFone(e.target.value) })} placeholder="(81) 90000-0000" />
             {!contadorOk && <small>Preencha o nome e um e-mail ou WhatsApp para enviar.</small>}
           </label>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, justifyContent: 'space-between' }}>
-            <div>
-              <div style={{ fontWeight: 650 }}>Enviar sozinho todo dia 1</div>
-              <div className="suave pq">Com o fechamento do mês anterior.</div>
-            </div>
-            <Chave rotulo="Enviar automaticamente todo dia 1" ligado={c.auto} onChange={(v) => mudaContador({ auto: v })} />
-          </div>
         </div>
       </Folha>
     </div>
