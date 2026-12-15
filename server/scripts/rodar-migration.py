@@ -10,6 +10,7 @@ Arthur, pelo terminal (a sessão de IA não aplica DDL em produção).
 
   carteirafk 20261215200000_lancamento_carteira_fk.sql   auditoria A19: lançamento não aponta para carteira que não existe (chave estrangeira, NO ACTION).
   termos     20261215210000_termos_aceite.sql            auditoria A14: aceite dos termos gravado pelo banco (versão e hora), sem o cliente poder reescrever.
+  renda      20261215220000_perfil_sem_renda.sql         auditoria A2: apaga perfis.renda_faixa (dado pessoal sem uso).
           Apagar carteira em uso passa a ser recusado; a exclusão de conta (cascata) continua. Nenhuma linha muda. O ANTES mostra os órfãos: precisa dar 0.
           Rodar DEPOIS do servidor e do painel novos (trava da última conta no /editar e aviso de conflito no painel) e depois do backup.
   mei 20261215180000_perfil_mei.sql   pergunta "Você é MEI?" (2026-12-15): coluna nova perfis.mei (null = não respondeu) e o cliente pode gravá-la.
@@ -119,9 +120,16 @@ MIGRATIONS = {
     "mei": "20261215180000_perfil_mei.sql",
     "carteirafk": "20261215200000_lancamento_carteira_fk.sql",
     "termos": "20261215210000_termos_aceite.sql",
+    "renda": "20261215220000_perfil_sem_renda.sql",
 }
 # O que olhar antes e depois de cada uma.
 CONFERE = {
+    # A coluna ainda existe? O cliente consegue gravá-la? Quantos perfis têm renda preenchida? Só leitura (sem a coluna, dá 0 e 0).
+    "renda": """select
+        (select count(*) from information_schema.columns where table_schema='public' and table_name='perfis' and column_name='renda_faixa') as coluna,
+        (select count(*) from information_schema.column_privileges where table_schema='public' and table_name='perfis' and column_name='renda_faixa'
+           and grantee='authenticated' and privilege_type='UPDATE') as cliente_grava,
+        (select count(*) from public.perfis p where coalesce(to_jsonb(p) ->> 'renda_faixa', '') <> '') as com_renda""",
     # As colunas e a função existem? O cliente consegue gravar a coluna (tem que dar 0)? Quantos já têm aceite? Só leitura.
     "termos": """select
         (select count(*) from information_schema.columns where table_schema='public' and table_name='perfis' and column_name in ('termos_versao','termos_aceito_em')) as colunas,
