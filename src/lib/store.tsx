@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useAviso } from '../components/ui'
 import { hoje, somaDias, somaMeses } from './format'
 import { evento as rastrear, motivoServidor } from './eventos'
+import { ErroConflito } from './diferenca'
 import { carregar, carregarAssinatura, enviar } from './remoto'
 import { categoriasPadrao, estadoDemo, estadoVazio, VERSAO } from './seed'
 import { lerOrigem } from './origem'
@@ -144,9 +145,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     fila.current = fila.current
       .then(() => enviar(antes, s, id))
       .finally(() => pendentes.current--)
-      .catch(async () => {
-        // O banco recusou (sem internet, sessão vencida ou acesso bloqueado): volta ao que está salvo de verdade.
-        avisar('Não consegui salvar a última mudança. Recarreguei seus dados.')
+      .catch(async (e) => {
+        // O banco recusou (sem internet, sessão vencida ou acesso bloqueado), ou a Granninha mudou a mesma linha pelo WhatsApp
+        // enquanto a tela estava aberta: volta ao que está salvo de verdade.
+        avisar(e instanceof ErroConflito ? 'Isso já tinha mudado pelo WhatsApp. Atualizei seus dados, confira antes de mexer de novo.' : 'Não consegui salvar a última mudança. Recarreguei seus dados.')
         try {
           const e = await carregar(s.usuario.email)
           gravado.current = e

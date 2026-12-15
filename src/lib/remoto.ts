@@ -5,31 +5,18 @@
  */
 import { hoje } from './format'
 import { categoriasPadrao, VERSAO } from './seed'
+import { ErroConflito, GRAVACAO, planoDeGravacao, type Linha, type Regra } from './diferenca'
 import { supabase } from './supabase'
 import type { Carteira, Categoria, Conta, Estado, Fixa, Lancamento, StatusAssinatura } from './tipos'
 
-type Linha = Record<string, unknown>
-
-const paraCarteira = (c: Carteira): Linha => ({
-  id: c.id, nome: c.nome, tipo: c.tipo, saldo_inicial: c.saldoInicial, padrao: c.padrao,
-  fechamento: c.tipo === 'cartao' ? c.fechamento ?? null : null, vencimento: c.tipo === 'cartao' ? c.vencimento ?? null : null,
-  conta_pagamento_id: c.tipo === 'cartao' ? c.contaPagamentoId ?? null : null, limite: c.tipo === 'cartao' ? c.limite ?? null : null,
-})
 const deCarteira = (r: Linha): Carteira => ({
   id: r.id as string, nome: r.nome as string, tipo: r.tipo as Carteira['tipo'], saldoInicial: Number(r.saldo_inicial), padrao: !!r.padrao,
   fechamento: r.fechamento != null ? Number(r.fechamento) : undefined, vencimento: r.vencimento != null ? Number(r.vencimento) : undefined,
   contaPagamentoId: (r.conta_pagamento_id as string) ?? undefined, limite: r.limite != null ? Number(r.limite) : undefined,
 })
 
-const paraCategoria = (c: Categoria): Linha => ({ id: c.id, nome: c.nome, tipo: c.tipo, cor: c.cor, natureza: c.natureza ?? null, pessoal: !!c.pessoal })
 const deCategoria = (r: Linha): Categoria => ({ id: r.id as string, nome: r.nome as string, tipo: r.tipo as Categoria['tipo'], cor: r.cor as string, natureza: (r.natureza as Categoria['natureza']) ?? undefined, pessoal: r.pessoal ? true : undefined })
 
-// anexo_path fica de fora de propósito: quem anexa comprovante é o servidor, e o painel não pode apagar o caminho.
-const paraLancamento = (l: Lancamento): Linha => ({
-  id: l.id, tipo: l.tipo, valor: l.valor, descricao: l.descricao, categoria_id: l.categoriaId ?? null, carteira_id: l.carteiraId,
-  carteira_destino_id: l.carteiraDestinoId ?? null, data: l.data, hora: l.hora, origem: l.origem, pessoal: !!l.pessoal,
-  fatura: l.fatura ?? null, parcela_n: l.parcela?.n ?? null, parcela_total: l.parcela?.total ?? null,
-})
 const deLancamento = (r: Linha): Lancamento => ({
   id: r.id as string, tipo: r.tipo as Lancamento['tipo'], valor: Number(r.valor), descricao: r.descricao as string,
   categoriaId: (r.categoria_id as string) ?? undefined, carteiraId: r.carteira_id as string, carteiraDestinoId: (r.carteira_destino_id as string) ?? undefined,
@@ -38,13 +25,8 @@ const deLancamento = (r: Linha): Lancamento => ({
   parcela: r.parcela_n && r.parcela_total ? { n: Number(r.parcela_n), total: Number(r.parcela_total) } : undefined,
 })
 
-const paraFixa = (f: Fixa): Linha => ({ id: f.id, descricao: f.descricao, valor: f.valor, dia: f.dia, categoria_id: f.categoriaId ?? null, das: !!f.das })
 const deFixa = (r: Linha): Fixa => ({ id: r.id as string, descricao: r.descricao as string, valor: Number(r.valor), dia: Number(r.dia), categoriaId: (r.categoria_id as string) ?? undefined, das: r.das ? true : undefined })
 
-const paraConta = (c: Conta): Linha => ({
-  id: c.id, tipo: c.tipo, descricao: c.descricao, valor: c.valor, vencimento: c.vencimento, status: c.status, categoria_id: c.categoriaId ?? null,
-  fixa_id: c.fixaId ?? null, parcela_n: c.parcela?.n ?? null, parcela_total: c.parcela?.total ?? null, das: !!c.das, pago_em: c.pagoEm ?? null, lancamento_id: c.lancId ?? null,
-})
 const deConta = (r: Linha): Conta => ({
   id: r.id as string, tipo: r.tipo as Conta['tipo'], descricao: r.descricao as string, valor: Number(r.valor), vencimento: r.vencimento as string,
   status: r.status as Conta['status'], categoriaId: (r.categoria_id as string) ?? undefined, fixaId: (r.fixa_id as string) ?? undefined,
@@ -137,15 +119,25 @@ export async function carregar(email: string): Promise<Estado> {
   }
 }
 
-async function gravaLista<T extends { id: string }>(tabela: string, antes: T[], depois: T[], para: (x: T) => Linha) {
+/**
+ * Linha nova: upsert. Linha que já existia: update SÓ das colunas que mudaram (diferenca.ts), e só se ela ainda estiver no banco
+ * (com guarda, também com a coluna como o painel leu). Faltou linha: a Granninha mudou ou apagou pelo WhatsApp, o painel recarrega.
+ */
+async function gravaLista<T extends { id: string }>(tabela: string, antes: T[], depois: T[], regra: Regra<T>, userId: string) {
   if (antes === depois) return
   const sb = supabase!
-  const mapaAntes = new Map(antes.map((x) => [x.id, x]))
-  const idsDepois = new Set(depois.map((x) => x.id))
-  const mudou = depois.filter((x) => mapaAntes.get(x.id) !== x).map(para)
-  const sumiu = antes.filter((x) => !idsDepois.has(x.id)).map((x) => x.id)
-  for (let i = 0; i < mudou.length; i += 400) erro((await sb.from(tabela).upsert(mudou.slice(i, i + 400), { onConflict: 'user_id,id' })).error)
-  for (let i = 0; i < sumiu.length; i += 200) erro((await sb.from(tabela).delete().in('id', sumiu.slice(i, i + 200))).error)
+  const p = planoDeGravacao(antes, depois, regra)
+  for (let i = 0; i < p.novas.length; i += 400) erro((await sb.from(tabela).upsert(p.novas.slice(i, i + 400), { onConflict: 'user_id,id' })).error)
+  for (const g of p.grupos) {
+    for (let i = 0; i < g.ids.length; i += 200) {
+      const ids = g.ids.slice(i, i + 200)
+      const q = sb.from(tabela).update(g.muda).eq('user_id', userId).in('id', ids)
+      const r = await (regra.guarda ? q.eq(regra.guarda, g.guarda as string) : q).select('id')
+      erro(r.error)
+      if ((r.data?.length ?? 0) < ids.length) throw new ErroConflito(tabela)
+    }
+  }
+  for (let i = 0; i < p.sumiu.length; i += 200) erro((await sb.from(tabela).delete().in('id', p.sumiu.slice(i, i + 200))).error)
 }
 
 /** Grava no banco a diferença entre dois estados. Lança erro se algo for recusado. */
@@ -158,12 +150,12 @@ export async function enviar(antes: Estado, depois: Estado, userId: string) {
     for (const k of Object.keys(d)) if (a[k] !== d[k]) muda[k] = d[k]
     if (Object.keys(muda).length) erro((await sb.from('perfis').update(muda).eq('id', userId)).error)
   }
-  // Carteiras e categorias antes: lançamentos e contas apontam para elas.
-  await gravaLista('carteiras', antes.carteiras, depois.carteiras, paraCarteira)
-  await gravaLista('categorias', antes.categorias, depois.categorias, paraCategoria)
-  await gravaLista('fixas', antes.fixas, depois.fixas, paraFixa)
-  await gravaLista('lancamentos', antes.lancamentos, depois.lancamentos, paraLancamento)
-  await gravaLista('contas', antes.contas, depois.contas, paraConta)
+  // Carteiras e categorias antes: lançamentos e contas apontam para elas. A ordem e a regra de cada lista estão em GRAVACAO.
+  await gravaLista('carteiras', antes.carteiras, depois.carteiras, GRAVACAO.carteiras, userId)
+  await gravaLista('categorias', antes.categorias, depois.categorias, GRAVACAO.categorias, userId)
+  await gravaLista('fixas', antes.fixas, depois.fixas, GRAVACAO.fixas, userId)
+  await gravaLista('contas', antes.contas, depois.contas, GRAVACAO.contas, userId)
+  await gravaLista('lancamentos', antes.lancamentos, depois.lancamentos, GRAVACAO.lancamentos, userId)
 }
 
 /** Sobe a foto de perfil para a pasta privada do cliente (avatares/<user_id>/...) e grava o caminho no perfil. */
