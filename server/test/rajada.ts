@@ -74,6 +74,14 @@ await caso('DESFAZER, SAIR, "2", "pronto", "não", "já paguei" ficam sozinhos',
   assert.deepEqual(u.map((x) => x.ev.data.content), ['paguei 30 de uber', 'DESFAZER', 'foi 35'])
 })
 
+await caso('A13: "apaga o último" logo depois de um lançamento fica sozinho, senão a IA lê os dois juntos e apaga o errado', () => {
+  for (const t of ['apaga o último', 'Apaga esse', 'exclui o de 50', 'cancela o último lançamento', 'tira o último', 'remove isso']) assert.ok(ehSozinha(t), t)
+  // O verbo solto é começo de frase ("apaga" / "o de 50") e continua juntando; "tirei" é lançamento, não comando.
+  for (const t of ['apaga', 'tirei 50 do caixa', 'paguei 50 de luz']) assert.ok(!ehSozinha(t), t)
+  const u = agrupar([txt('50 mercado'), txt('apaga o último')])
+  assert.deepEqual(u.map((x) => x.ev.data.content), ['50 mercado', 'apaga o último'])
+})
+
 await caso('cinco comprovantes seguidos continuam cinco', () => {
   const u = agrupar([foto(), foto(), foto(), foto(), foto()])
   assert.equal(u.length, 5)
