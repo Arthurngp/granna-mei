@@ -29,6 +29,31 @@ await caso('pergunta no meio não rouba o DESFAZER (o caso que o Arthur viveu)',
   assert.equal(saldoNoBanco('nubank'), 1000, 'e o saldo volta ao que era')
 })
 
+// A8: a gravação final da mensagem é o que diz à varredura (presas.ts) que ela terminou. Falhou e ficou "processando": a cliente
+// recebia "pode mandar de novo?", o reenvio duplicava o lançamento e o DESFAZER não achava o primeiro.
+const mensagemDe = (texto: string) => (E.tabelas.mensagens ?? []).find((m) => m.texto === texto)
+
+await caso('A8: a gravação final da mensagem falha na 1ª vez: tenta de novo, a mensagem termina e o DESFAZER acha o lançamento', async () => {
+  ia.regras = [[/luz/, LUZ], [/desfazer/, DESFAZER]]
+  E.falharPatch = { tabela: 'mensagens', contem: '"resposta"', vezes: 1 }
+  await msg('paguei 89 de luz')
+  assert.equal(E.falharPatch.vezes, 0, 'a falha provocada não chegou a acontecer')
+  assert.deepEqual([mensagemDe('paguei 89 de luz')?.status, mensagemDe('paguei 89 de luz')?.erro], ['ok', null], 'a mensagem ficou presa como processando')
+  assert.ok(mensagemDe('paguei 89 de luz')?.resposta, 'não repetiu a linha inteira: a resposta (e o custo) se perderam')
+  assert.match(await msg('desfazer'), /desfiz: "paguei 89 de luz"/)
+  assert.equal(lancsU1().length, 0)
+})
+
+await caso('A8: a linha inteira não grava de jeito nenhum: grava só o que a varredura e o DESFAZER usam', async () => {
+  ia.regras = [[/luz/, LUZ], [/desfazer/, DESFAZER]]
+  E.falharPatch = { tabela: 'mensagens', contem: '"resposta"', vezes: 99 }
+  await msg('paguei 89 de luz')
+  E.falharPatch = null
+  assert.equal(mensagemDe('paguei 89 de luz')?.status, 'ok', 'a mensagem ficou presa como processando')
+  assert.match(await msg('desfazer'), /desfiz: "paguei 89 de luz"/)
+  assert.equal(lancsU1().length, 0)
+})
+
 await caso('"oi" no meio também não rouba o DESFAZER', async () => {
   ia.regras = [[/luz/, LUZ], [/oi/, { ...SEM_ACAO, intencao: 'saudacao' }], [/desfazer/, DESFAZER]]
   await msg('paguei 89 de luz')

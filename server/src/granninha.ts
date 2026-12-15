@@ -343,10 +343,25 @@ export async function processar(ev: EventoGateway, opts: { jaRegistrada?: boolea
   // Qual modelo rodou de verdade em cada chamada e o custo pelo preço DELE (precos.ts). Colunas da migration `custopormodelo`: sem ela, grava como antes.
   const chamadas = tokens.chamadas ?? []
   const comModelo = chamadas.length ? { ...linhaFinal, ia_chamadas: chamadas, custo_usd: custoUsd(chamadas) } : linhaFinal
-  let up = await sb.from('mensagens').update(semColunaCusto() ? linhaFinal : comModelo).eq('id', msgId)
-  if (up.error && comModelo !== linhaFinal && (up.error.code === 'PGRST204' || up.error.code === '42703')) {
+  const gravar = (linha: Record<string, unknown>) => sb.from('mensagens').update(linha).eq('id', msgId)
+  let corpo = semColunaCusto() ? linhaFinal : comModelo
+  let up = await gravar(corpo)
+  if (up.error && corpo !== linhaFinal && (up.error.code === 'PGRST204' || up.error.code === '42703')) {
     marcarColunaCustoFaltando()
-    up = await sb.from('mensagens').update(linhaFinal).eq('id', msgId)
+    corpo = linhaFinal
+    up = await gravar(corpo)
+  }
+  // Esta gravação é o que diz à varredura (presas.ts) que a mensagem terminou. Se falha, ela fica "processando", a cliente recebe
+  // "pode mandar de novo?" e o reenvio duplica o lançamento (auditoria A8). Tenta de novo e, por último, grava só o que a varredura e o
+  // DESFAZER usam.
+  for (let i = 1; up.error && i < 3; i++) {
+    console.error(`[granninha] atualizar mensagem, tentativa ${i}:`, up.error.message)
+    await new Promise((r) => setTimeout(r, 300 * i))
+    up = await gravar(corpo)
+  }
+  if (up.error) {
+    console.error('[granninha] atualizar mensagem, gravando só o essencial:', up.error.message)
+    up = await gravar({ user_id: userId, intencao, status, efeitos, erro })
   }
   if (up.error) console.error('[granninha] atualizar mensagem', up.error.message)
   return { status, para: telefone, resposta, msgId, reacao: reacaoPara(status, intencao, efeitos) }
