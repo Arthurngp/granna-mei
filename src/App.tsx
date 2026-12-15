@@ -7,11 +7,12 @@ import Ajustes from './pages/Ajustes'
 import Assinatura from './pages/Assinatura'
 import { CriarConta, Entrar, NovaSenha } from './pages/Auth'
 import Bloqueado from './pages/Bloqueado'
+import AceiteTermos from './pages/AceiteTermos'
 import Contas from './pages/Contas'
 import Inicio from './pages/Inicio'
 import Lancamentos from './pages/Lancamentos'
 import Manutencao from './pages/Manutencao'
-import { MANUTENCAO } from './lib/config'
+import { MANUTENCAO, TERMOS_VERSAO } from './lib/config'
 import MeuMei from './pages/MeuMei'
 import Onboarding from './pages/Onboarding'
 import Relatorios from './pages/Relatorios'
@@ -47,6 +48,13 @@ export default function App() {
         <Route path="/criar-conta" element={<CriarConta />} />
         <Route path="/nova-senha" element={<NovaSenha />} />
         <Route path="*" element={<Navigate to="/entrar" replace />} />
+      </Routes>
+    )
+  } else if (s.usuario.termos !== undefined && s.usuario.termos !== TERMOS_VERSAO) {
+    // Sem o aceite da versão atual (contas de antes de 14/12, ou termos novos): aceita uma vez e segue para onde ia (a URL não muda).
+    rotas = (
+      <Routes>
+        <Route path="*" element={<AceiteTermos />} />
       </Routes>
     )
   } else if (!onboarding) {

@@ -9,6 +9,7 @@ Arthur, pelo terminal (a sessão de IA não aplica DDL em produção).
     /usr/bin/python3 -I server/scripts/rodar-migration.py --aplicar avisos
 
   carteirafk 20261215200000_lancamento_carteira_fk.sql   auditoria A19: lançamento não aponta para carteira que não existe (chave estrangeira, NO ACTION).
+  termos     20261215210000_termos_aceite.sql            auditoria A14: aceite dos termos gravado pelo banco (versão e hora), sem o cliente poder reescrever.
           Apagar carteira em uso passa a ser recusado; a exclusão de conta (cascata) continua. Nenhuma linha muda. O ANTES mostra os órfãos: precisa dar 0.
           Rodar DEPOIS do servidor e do painel novos (trava da última conta no /editar e aviso de conflito no painel) e depois do backup.
   mei 20261215180000_perfil_mei.sql   pergunta "Você é MEI?" (2026-12-15): coluna nova perfis.mei (null = não respondeu) e o cliente pode gravá-la.
@@ -117,9 +118,17 @@ MIGRATIONS = {
     "cortesiastripe": "20261215050000_admin_cortesia_stripe.sql",
     "mei": "20261215180000_perfil_mei.sql",
     "carteirafk": "20261215200000_lancamento_carteira_fk.sql",
+    "termos": "20261215210000_termos_aceite.sql",
 }
 # O que olhar antes e depois de cada uma.
 CONFERE = {
+    # As colunas e a função existem? O cliente consegue gravar a coluna (tem que dar 0)? Quantos já têm aceite? Só leitura.
+    "termos": """select
+        (select count(*) from information_schema.columns where table_schema='public' and table_name='perfis' and column_name in ('termos_versao','termos_aceito_em')) as colunas,
+        (select count(*) from information_schema.column_privileges where table_schema='public' and table_name='perfis' and column_name in ('termos_versao','termos_aceito_em')
+           and grantee='authenticated' and privilege_type='UPDATE') as cliente_grava,
+        (select count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname='registrar_aceite') as funcao,
+        (select count(*) from public.perfis p where to_jsonb(p) ->> 'termos_versao' is not null) as com_aceite""",
     # As duas chaves existem? Quantos lançamentos apontam para carteira que não existe (precisa ser 0 para a migration entrar)?
     "carteirafk": """select
         (select count(*) from pg_constraint where conname in ('lancamentos_carteira_fk', 'lancamentos_carteira_destino_fk')) as chaves,

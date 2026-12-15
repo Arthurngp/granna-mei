@@ -85,7 +85,9 @@ export interface Estado {
   versao: number
   sessao: { logado: boolean; onboarding: boolean; demo: boolean; passo: number }
   /** mei: true ou false é a resposta de "Você é MEI?"; null, ainda não respondeu; undefined, o banco ainda não tem a coluna (mostra o MEI como antes). */
-  usuario: { nome: string; email: string; negocio: string; cnpj: string; whats: string; ramo: string; verificado: boolean; foto?: string; mei?: boolean | null }
+  usuario: { nome: string; email: string; negocio: string; cnpj: string; whats: string; ramo: string; verificado: boolean; foto?: string; mei?: boolean | null
+    /** Versão dos termos aceita, gravada pelo banco (só lida). null: não aceitou; undefined: banco sem a coluna (migration 20261215210000). */
+    termos?: string | null }
   carteiras: Carteira[]
   categorias: Categoria[]
   lancamentos: Lancamento[]
