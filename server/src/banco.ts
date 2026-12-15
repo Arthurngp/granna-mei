@@ -13,6 +13,17 @@ export function falhou(e: { message: string } | null, onde: string) {
   if (e) throw new Error(`${onde}: ${e.message}`)
 }
 
+/** Lê todas as linhas, de mil em mil: o banco corta cada resposta em 1000 (max-rows do PostgREST) sem avisar. A consulta precisa de ordem estável. */
+export async function todas<T>(consulta: (de: number, ate: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>, onde: string): Promise<T[]> {
+  const r: T[] = []
+  for (let de = 0; ; de += 1000) {
+    const { data, error } = await consulta(de, de + 999)
+    falhou(error, onde)
+    r.push(...(data ?? []))
+    if (!data || data.length < 1000) return r
+  }
+}
+
 /** "558198765432@s.whatsapp.net" ou "5581987654321" → chave DDD + 8 últimos dígitos ("8187654321"). */
 export function chaveDoNumero(jidOuNumero: string): string | null {
   let d = jidOuNumero.split('@')[0].split(':')[0].replace(/\D/g, '')
@@ -93,13 +104,12 @@ export async function contextoDe(userId: string, hoje: string): Promise<Contexto
   const cartoes = carteiras.filter((c) => c.tipo === 'cartao')
   if (cartoes.length) {
     const ids = cartoes.map((c) => c.id)
+    // Todas, de mil em mil: com o cartão passando de 1000 compras, a leitura cortada errava a fatura em aberto e o "paguei a fatura" (auditoria A11).
     const [compras, pagos] = await Promise.all([
-      sb.from('lancamentos').select('id,tipo,valor,data,descricao,carteira_id,carteira_destino_id,fatura').eq('user_id', userId).eq('tipo', 'compra_cartao').in('carteira_id', ids),
-      sb.from('lancamentos').select('id,tipo,valor,data,descricao,carteira_id,carteira_destino_id,fatura').eq('user_id', userId).eq('tipo', 'transferencia').in('carteira_destino_id', ids),
+      todas((de, ate) => sb.from('lancamentos').select('id,tipo,valor,data,descricao,carteira_id,carteira_destino_id,fatura').eq('user_id', userId).eq('tipo', 'compra_cartao').in('carteira_id', ids).order('id').range(de, ate), 'contexto compras no cartão'),
+      todas((de, ate) => sb.from('lancamentos').select('id,tipo,valor,data,descricao,carteira_id,carteira_destino_id,fatura').eq('user_id', userId).eq('tipo', 'transferencia').in('carteira_destino_id', ids).order('id').range(de, ate), 'contexto pagamentos de fatura'),
     ])
-    falhou(compras.error, 'contexto compras no cartão')
-    falhou(pagos.error, 'contexto pagamentos de fatura')
-    const movs = [...(compras.data ?? []), ...(pagos.data ?? [])].map(paraMov)
+    const movs = [...compras, ...pagos].map(paraMov)
     faturasAbertas = faturas(movs, cartoes.map((c) => ({ id: c.id, tipo: c.tipo, fechamento: c.fechamento ?? undefined, vencimento: c.vencimento ?? undefined })))
       .filter((f) => f.falta > 0)
       .map((f) => ({ cartaoId: f.cartaoId, fatura: f.fatura, vence: f.vence, falta: f.falta }))

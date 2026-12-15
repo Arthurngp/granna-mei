@@ -6,7 +6,7 @@
 import { chaveBanco, cruzarComprovante, titularEhDono } from './cruzar.ts'
 import { contextoIA } from './ia-config.ts'
 import { temNumeroDeValor, valorConfere } from './numeros.ts'
-import { acessoDe, cadastrosPendentesDoNumero, chaveDoNumero, clientePorNumero, contextoDe, falhou, formatarNumero, historicoRecente, sb, silenciarLembretes, usoDoMes } from './banco.ts'
+import { acessoDe, cadastrosPendentesDoNumero, chaveDoNumero, clientePorNumero, contextoDe, falhou, formatarNumero, historicoRecente, sb, silenciarLembretes, todas, usoDoMes } from './banco.ts'
 import { ehAssuntoDaConta, ehComandoAjuda, ehComandoDesfazer, ehComandoDuvidas, ehComandoPainel, ehPedidoDeAjuda, ehPronto, ENTRA_DUVIDAS, fraseDoComando, listaDeComandos, modoDuvidas, responderAjuda, RODAPE_DUVIDAS, SAI_DUVIDAS, saiDoModoDuvidas } from './ajuda.ts'
 import { dataImpossivel, desfazerOutro, ehApagarTudo, largarPergunta, reclamacao, respostaBaixa, textoParaMostrar, valorSozinho, verboSozinho } from './atalhos.ts'
 import { despedidaDe, ehCumprimento, RESPOSTA_DESPEDIDA } from './despedida.ts'
@@ -1300,13 +1300,19 @@ async function conversar(cliente: { id: string; nome: string; negocio?: string }
 async function importarFatura(userId: string, ctx: Contexto, ts: Transacao[], cartaoId: string, vencimento: string | null, tipo: Origem, anexo: string | null, tokens: Uso): Promise<Conversa> {
   const cartao = ctx.carteiras.find((c) => c.id === cartaoId && c.tipo === 'cartao')
   if (!cartao) return { status: 'ok', resposta: 'Não achei esse cartão. Confira em Ajustes > Carteiras.', efeitos: {}, intencao: 'fatura', texto: 'importar fatura', tokens }
-  const { data: ja, error } = await sb.from('lancamentos').select('data,valor').eq('user_id', userId).eq('tipo', 'compra_cartao').eq('carteira_id', cartaoId)
-  falhou(error, 'fatura: duplicados')
-  const existe = new Set((ja ?? []).map((l) => `${l.data}|${Number(l.valor).toFixed(2)}`))
+  // Só a janela e os valores desta fatura, como o anotadosDesde: o cartão inteiro passava do teto de 1000 linhas e a importação dobrava (A11).
+  const datas = ts.map((t) => dataDe(t, ctx.hoje)).sort()
+  const valores = [...new Set(ts.map((t) => String(Math.round(t.valor * 100) / 100)))]
+  const ja = await todas(
+    (de, ate) => sb.from('lancamentos').select('id,data,valor').eq('user_id', userId).eq('tipo', 'compra_cartao').eq('carteira_id', cartaoId)
+      .gte('data', datas[0] ?? ctx.hoje).lte('data', datas[datas.length - 1] ?? ctx.hoje).in('valor', valores).order('id').range(de, ate),
+    'fatura: duplicados',
+  )
+  const existe = new Set(ja.map((l) => `${l.data}|${Number(l.valor).toFixed(2)}`))
   const acoes: Acao[] = []
   let pulou = 0
   for (const t of ts) {
-    const data = t.data && /^\d{4}-\d{2}-\d{2}$/.test(t.data) && t.data <= ctx.hoje ? t.data : ctx.hoje
+    const data = dataDe(t, ctx.hoje)
     if (existe.has(`${data}|${t.valor.toFixed(2)}`)) {
       pulou++
       continue
@@ -1342,9 +1348,10 @@ async function anotadosDesde(userId: string, ts: Transacao[], hoje: string): Pro
   const datas = ts.map((t) => dataDe(t, hoje)).sort()
   const desde = (datas[0] ?? hoje) < piso ? piso : (datas[0] ?? hoje)
   const valores = [...new Set(ts.map((t) => String(Math.round(Number(t.valor) * 100) / 100)))]
-  const { data, error } = await sb.from('lancamentos').select('data,valor,tipo').eq('user_id', userId).gte('data', desde).lte('data', datas[datas.length - 1] ?? hoje).in('valor', valores)
-  falhou(error, 'extrato: o que já está anotado')
-  return (data ?? []) as Anotado[]
+  return (await todas(
+    (de, ate) => sb.from('lancamentos').select('id,data,valor,tipo').eq('user_id', userId).gte('data', desde).lte('data', datas[datas.length - 1] ?? hoje).in('valor', valores).order('id').range(de, ate),
+    'extrato: o que já está anotado',
+  )) as Anotado[]
 }
 
 async function importar(userId: string, ctx: Contexto, ts: Transacao[], tipo: Origem, anexo: string | null, tokens: Uso, carteira?: string, config?: EstadoConfig | null, extrato: { saldo: number | null; banco: string | null } = { saldo: null, banco: null }): Promise<Conversa> {
