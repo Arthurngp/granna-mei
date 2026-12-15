@@ -456,9 +456,9 @@ await caso('ehSair: a palavra sozinha, sem diferença de acento, maiúscula ou p
   for (const s of ['quero sair', 'sair do plano', 'sairam', 'não quero sair', 'quero sair dessa lista', '', ' ', 's a i r', 'saída', 'sair e voltar']) assert.equal(R.ehSair(s), false, JSON.stringify(s))
 })
 
-await caso('a confirmação do SAIR diz o que para e o que continua', async () => {
-  assert.match(R.TEXTO_SAIR, /não vou mais te mandar lembretes para usar a Granninha/i)
-  assert.match(R.TEXTO_SAIR, /avisos de conta vencendo.*continuam/i)
+await caso('a confirmação do SAIR diz o que para, e não promete que o aviso de conta vencendo continua (desde 24/11 ele também para)', async () => {
+  assert.match(R.TEXTO_SAIR, /nem lembrete para usar a Granninha nem aviso de conta vencendo/i)
+  assert.doesNotMatch(R.TEXTO_SAIR, /continua/i)
 })
 
 /* ---------------- as consultas de verdade, contra o banco falso ---------------- */
