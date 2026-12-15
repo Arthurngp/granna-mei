@@ -5,7 +5,7 @@
  */
 import { hoje } from './format'
 import { categoriasPadrao, VERSAO } from './seed'
-import { ErroConflito, GRAVACAO, planoDeGravacao, type Linha, type Regra } from './diferenca'
+import { ehFalhaDeRede, ErroConflito, ErroRede, GRAVACAO, jaGravado, planoDeGravacao, type Linha, type Regra } from './diferenca'
 import { supabase } from './supabase'
 import type { Carteira, Categoria, Conta, Estado, Fixa, Lancamento, StatusAssinatura } from './tipos'
 
@@ -45,7 +45,7 @@ function perfilDe(s: Estado): Linha {
 }
 
 function erro(e: { message: string } | null) {
-  if (e) throw new Error(e.message)
+  if (e) throw ehFalhaDeRede(e.message) ? new ErroRede(e.message) : new Error(e.message)
 }
 
 /** Lê uma tabela inteira do cliente, de mil em mil linhas (o servidor limita cada resposta). */
@@ -134,7 +134,13 @@ async function gravaLista<T extends { id: string }>(tabela: string, antes: T[], 
       const q = sb.from(tabela).update(g.muda).eq('user_id', userId).in('id', ids)
       const r = await (regra.guarda ? q.eq(regra.guarda, g.guarda as string) : q).select('id')
       erro(r.error)
-      if ((r.data?.length ?? 0) < ids.length) throw new ErroConflito(tabela)
+      if ((r.data?.length ?? 0) < ids.length) {
+        const voltou = new Set((r.data ?? []).map((l) => l.id as string))
+        const faltou = ids.filter((id) => !voltou.has(id))
+        const lidas = await sb.from(tabela).select('*').eq('user_id', userId).in('id', faltou)
+        erro(lidas.error)
+        if (!jaGravado((lidas.data as Linha[]) ?? [], faltou, g.muda)) throw new ErroConflito(tabela)
+      }
     }
   }
   for (let i = 0; i < p.sumiu.length; i += 200) erro((await sb.from(tabela).delete().in('id', p.sumiu.slice(i, i + 200))).error)

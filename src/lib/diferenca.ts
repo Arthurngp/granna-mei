@@ -69,6 +69,22 @@ export class ErroConflito extends Error {
   }
 }
 
+/**
+ * As linhas que não bateram a guarda já têm no banco exatamente o que o painel ia gravar: foi este painel que gravou e a rede caiu antes
+ * do resto (a conta paga foi, o lançamento não). Mandar de novo a mesma diferença não é conflito com o WhatsApp.
+ */
+export const jaGravado = (noBanco: Linha[], ids: string[], muda: Linha) =>
+  ids.every((id) => {
+    const l = noBanco.find((x) => x.id === id)
+    return !!l && Object.entries(muda).every(([k, v]) => String(l[k] ?? '') === String(v ?? ''))
+  })
+
+/** A gravação nem chegou ao banco (sem internet, rede caiu, tempo esgotado): o painel guarda a mudança e manda de novo depois. */
+export class ErroRede extends Error {}
+
+/** O supabase-js devolve a falha de transporte como "<nome do erro do fetch>: ..."; erro do próprio banco nunca começa assim. */
+export const ehFalhaDeRede = (mensagem: string) => /^(TypeError|FetchError|AbortError|TimeoutError|AuthRetryableFetchError)\b/.test(mensagem)
+
 export function planoDeGravacao<T extends { id: string }>(antes: T[], depois: T[], regra: Regra<T>): Plano {
   const { para, guarda, inteira } = regra
   const mapaAntes = new Map(antes.map((x) => [x.id, x]))

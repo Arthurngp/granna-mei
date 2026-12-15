@@ -9,7 +9,7 @@
 import assert from 'node:assert/strict'
 import { caso, fim } from './_falsos.ts'
 
-const { planoDeGravacao, GRAVACAO, paraConta } = await import('../../src/lib/diferenca.ts')
+const { planoDeGravacao, GRAVACAO, paraConta, ehFalhaDeRede, jaGravado } = await import('../../src/lib/diferenca.ts')
 const { mudarFixa } = await import('../../src/lib/fixas.ts')
 
 type L = Record<string, unknown>
@@ -18,7 +18,7 @@ const conta = (o: Partial<Conta> = {}): Conta => ({ id: 'c-net', tipo: 'pagar', 
 const fixa = { id: 'fx-net', descricao: 'Internet', valor: 120, dia: 20 }
 
 /** Aplica o plano como o Postgres: upsert das novas, update das colunas nas linhas que batem (id e guarda), delete das que sumiram.
- * Devolve se faltou linha num update (o remoto.ts lança ErroConflito e o painel recarrega). */
+ * Devolve se faltou linha num update que não era deste painel (jaGravado, como no remoto.ts, que então lança ErroConflito). */
 function aplicar(banco: L[], plano: ReturnType<typeof planoDeGravacao>, guarda?: string): boolean {
   for (const n of plano.novas) {
     const i = banco.findIndex((r) => r.id === n.id)
@@ -27,8 +27,9 @@ function aplicar(banco: L[], plano: ReturnType<typeof planoDeGravacao>, guarda?:
   }
   for (const g of plano.grupos) {
     const alvo = banco.filter((r) => g.ids.includes(r.id as string) && (!guarda || r[guarda] === g.guarda))
+    const faltou = g.ids.filter((id) => !alvo.some((r) => r.id === id))
     for (const r of alvo) Object.assign(r, g.muda)
-    if (alvo.length < g.ids.length) return true
+    if (faltou.length && !jaGravado(banco, faltou, g.muda)) return true
   }
   for (const id of plano.sumiu) banco.splice(banco.findIndex((r) => r.id === id), 1)
   return false
@@ -107,6 +108,25 @@ await caso('usuário novo: banco sem categorias, o onboarding troca as padrão p
   const banco: L[] = []
   aplicar(banco, planoDeGravacao(padrao('Material') as never[], padrao('Produtos de beleza') as never[], GRAVACAO.categorias as never))
   assert.deepEqual(banco.map((r) => [r.id, r.nome]), [['servicos', 'Serviços prestados'], ['material', 'Produtos de beleza'], ['aluguel', 'Aluguel']], 'as categorias padrão não foram criadas')
+})
+
+await caso('A12: a rede caiu depois de gravar a conta paga e antes do lançamento; mandar de novo a mesma diferença não é conflito', async () => {
+  const antes = [conta()]
+  const depois = [conta({ status: 'paga', pagoEm: '2026-12-15', lancId: 'l-painel' })]
+  const plano = planoDeGravacao(antes as never[], depois as never[], GRAVACAO.contas as never)
+  const banco: L[] = [paraConta(conta() as never)]
+  assert.equal(aplicar(banco, plano, GRAVACAO.contas.guarda), false, '1ª vez: a conta foi gravada (a rede caiu antes dos lançamentos)')
+  assert.equal(aplicar(banco, plano, GRAVACAO.contas.guarda), false, 'reenviar o que este painel já gravou virou conflito falso com o WhatsApp')
+  assert.deepEqual([banco[0].status, banco[0].lancamento_id], ['paga', 'l-painel'])
+})
+
+await caso('A12: falha de rede é reconhecida pela mensagem do supabase-js; erro do banco não é', async () => {
+  // Falha de rede guarda a mudança e manda de novo; erro do banco relê o banco. Trocar um pelo outro ou apaga o que a pessoa fez
+  // (rede tratada como recusa) ou insiste para sempre numa gravação que o banco recusa (recusa tratada como rede).
+  for (const m of ['TypeError: Failed to fetch', 'TypeError: Load failed', 'TypeError: NetworkError when attempting to fetch resource.', 'AbortError: The user aborted a request.', 'AuthRetryableFetchError: Failed to fetch'])
+    assert.equal(ehFalhaDeRede(m), true, m)
+  for (const m of ['new row violates row-level security policy for table "contas"', 'JWT expired', 'duplicate key value violates unique constraint "contas_pkey"', 'contas: mudou no banco enquanto o painel estava aberto'])
+    assert.equal(ehFalhaDeRede(m), false, m)
 })
 
 fim()
