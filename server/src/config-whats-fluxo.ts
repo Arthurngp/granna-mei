@@ -560,7 +560,10 @@ async function apagarSeVazia(userId: string, c: { id: string; nome: string }): P
   ])
   if (l1.error || l2.error || k.error) return false
   if (l1.data?.length || l2.data?.length || k.data?.length) return false
-  falhou((await sb.from('carteiras').delete().eq('user_id', userId).eq('id', c.id)).error, 'config: apagar conta')
+  const r = await sb.from('carteiras').delete().eq('user_id', userId).eq('id', c.id)
+  // Chave estrangeira (A19): lançamento entrou nessa conta entre a conferência e o apagar. Fica, como conta em uso.
+  if (r.error?.code === '23503') return false
+  falhou(r.error, 'config: apagar conta')
   return true
 }
 
@@ -659,6 +662,11 @@ async function responderEtapa(userId: string, e: EstadoConfig, texto: string): P
         if (/\b(tira|tirar|apaga|apagar|exclui|excluir|remove|remover|deleta|deletar|nao tenho|errei)\b/.test(n)) {
           const c = /\bcart(ao|oes)\b/.test(n) ? todas.filter((x) => x.tipo === 'cartao').find((x) => nomeDoBanco(t) && x.nome.includes(nomeDoBanco(t)!)) ?? null : contaCitada(todas.filter((x) => x.tipo !== 'cartao'), t)
           if (!c) return { tratou: true, resposta: 'Qual conta eu tiro? Me diz o nome, tipo "tira o Inter".' }
+          // Sem conta de banco ou dinheiro, todo gasto iria para conta nenhuma (e o banco recusa, A19): a última não sai.
+          const doDia = (x: ContaSimples) => x.tipo !== 'cartao' && x.tipo !== 'investimento'
+          if (doDia(c) && !todas.some((x) => x.id !== c.id && doDia(x))) {
+            return { tratou: true, resposta: `${maiuscula(artigo(c.nome))} é a sua única conta, e eu preciso de pelo menos uma para anotar o que entra e sai. Mais alguma correção? Se não, manda pronto.` }
+          }
           if (!(await apagarSeVazia(userId, c))) return { tratou: true, resposta: `${maiuscula(artigo(c.nome))} já tem coisa anotada, então não tiro por aqui. Dá pra tirar no painel: ${PAINEL()}/ajustes. Mais alguma correção? Se não, manda pronto.` }
           // Tirou a principal: a próxima conta de banco assume, para o pix sem banco não ficar sem destino.
           const outra = c.padrao ? todas.find((x) => x.id !== c.id && ehBanco(x)) : null
