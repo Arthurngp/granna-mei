@@ -158,7 +158,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           // Sem rede: a mudança fica na tela e vai de novo quando a internet voltar. Não relê o banco aqui: o supabase-js repete a
           // leitura por alguns segundos, e uma releitura que pega a rede de volta apagaria da tela o que ainda não foi salvo.
           if (e instanceof ErroRede || !navigator.onLine) {
-            if (!avisouSemRede.current) avisar('Sem conexão: ainda não salvei. Salvo assim que a internet voltar.')
+            if (!avisouSemRede.current) avisar('Sem conexão: ainda não salvei. Deixe o app aberto que eu salvo quando a internet voltar.')
             avisouSemRede.current = true
             return
           }
@@ -216,12 +216,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
     }
     const voltouRede = () => {
-      if (userId.current && pendente()) sincronizar()
+      if (userId.current && pendente() && pendentes.current === 0) sincronizar()
     }
     document.addEventListener('visibilitychange', recarregar)
     window.addEventListener('focus', recarregar)
     window.addEventListener('online', voltouRede)
+    // Na queda comum do celular (sinal fraco, wifi sem internet) o navegador segue "online" e o evento nunca vem: tenta de tempos em tempos.
+    const tenta = window.setInterval(voltouRede, 15_000)
     return () => {
+      window.clearInterval(tenta)
       document.removeEventListener('visibilitychange', recarregar)
       window.removeEventListener('focus', recarregar)
       window.removeEventListener('online', voltouRede)
@@ -391,7 +394,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
         try {
           const assinatura = await carregarAssinatura()
           setS((a) => ({ ...a, assinatura }))
-          if (gravado.current) gravado.current = { ...gravado.current, assinatura }
         } catch {
           /* sem conexão: a próxima tentativa resolve */
         }

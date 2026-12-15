@@ -69,6 +69,16 @@ export class ErroConflito extends Error {
   }
 }
 
+/**
+ * As linhas que não bateram a guarda já têm no banco exatamente o que o painel ia gravar: foi este painel que gravou e a rede caiu antes
+ * do resto (a conta paga foi, o lançamento não). Mandar de novo a mesma diferença não é conflito com o WhatsApp.
+ */
+export const jaGravado = (noBanco: Linha[], ids: string[], muda: Linha) =>
+  ids.every((id) => {
+    const l = noBanco.find((x) => x.id === id)
+    return !!l && Object.entries(muda).every(([k, v]) => String(l[k] ?? '') === String(v ?? ''))
+  })
+
 /** A gravação nem chegou ao banco (sem internet, rede caiu, tempo esgotado): o painel guarda a mudança e manda de novo depois. */
 export class ErroRede extends Error {}
 
