@@ -9,7 +9,7 @@
 import assert from 'node:assert/strict'
 import { caso, fim } from './_falsos.ts'
 
-const { planoDeGravacao, GRAVACAO, paraConta } = await import('../../src/lib/diferenca.ts')
+const { planoDeGravacao, GRAVACAO, paraConta, ehFalhaDeRede } = await import('../../src/lib/diferenca.ts')
 const { mudarFixa } = await import('../../src/lib/fixas.ts')
 
 type L = Record<string, unknown>
@@ -107,6 +107,15 @@ await caso('usuário novo: banco sem categorias, o onboarding troca as padrão p
   const banco: L[] = []
   aplicar(banco, planoDeGravacao(padrao('Material') as never[], padrao('Produtos de beleza') as never[], GRAVACAO.categorias as never))
   assert.deepEqual(banco.map((r) => [r.id, r.nome]), [['servicos', 'Serviços prestados'], ['material', 'Produtos de beleza'], ['aluguel', 'Aluguel']], 'as categorias padrão não foram criadas')
+})
+
+await caso('A12: falha de rede é reconhecida pela mensagem do supabase-js; erro do banco não é', async () => {
+  // Falha de rede guarda a mudança e manda de novo; erro do banco relê o banco. Trocar um pelo outro ou apaga o que a pessoa fez
+  // (rede tratada como recusa) ou insiste para sempre numa gravação que o banco recusa (recusa tratada como rede).
+  for (const m of ['TypeError: Failed to fetch', 'TypeError: Load failed', 'TypeError: NetworkError when attempting to fetch resource.', 'AbortError: The user aborted a request.', 'AuthRetryableFetchError: Failed to fetch'])
+    assert.equal(ehFalhaDeRede(m), true, m)
+  for (const m of ['new row violates row-level security policy for table "contas"', 'JWT expired', 'duplicate key value violates unique constraint "contas_pkey"', 'contas: mudou no banco enquanto o painel estava aberto'])
+    assert.equal(ehFalhaDeRede(m), false, m)
 })
 
 fim()

@@ -3,7 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useAviso } from '../components/ui'
 import { hoje, somaDias, somaMeses } from './format'
 import { evento as rastrear, motivoServidor } from './eventos'
-import { ErroConflito } from './diferenca'
+import { ErroConflito, ErroRede } from './diferenca'
 import { carregar, carregarAssinatura, enviar } from './remoto'
 import { categoriasPadrao, estadoDemo, estadoVazio, VERSAO } from './seed'
 import { lerOrigem } from './origem'
@@ -86,6 +86,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const userId = useRef<string | null>(null)
   /** Último estado que o banco já conhece. A diferença para o estado atual é o que falta gravar. */
   const gravado = useRef<Estado | null>(null)
+  /** Estado atual da tela, que o banco pode ainda não ter (sem rede). */
+  const alvo = useRef<Estado | null>(null)
+  /** Já avisou que está sem conexão: não repete o aviso a cada mudança, e avisa quando enfim salvar. */
+  const avisouSemRede = useRef(false)
   const fila = useRef<Promise<void>>(Promise.resolve())
   /** Gravações ainda não terminadas. Só recarrega do banco quando não há nada pendente. */
   const pendentes = useRef(0)
@@ -95,6 +99,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     userId.current = id
     const e = await carregar(email)
     gravado.current = e
+    alvo.current = e
     carregadoEm.current = Date.now()
     setS(e)
   }, [])
@@ -118,6 +123,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (evento === 'SIGNED_OUT' && userId.current) {
         userId.current = null
         gravado.current = null
+        alvo.current = null
         setS(estadoVazio())
       }
     })
@@ -126,6 +132,52 @@ export function AppProvider({ children }: { children: ReactNode }) {
       sub.subscription.unsubscribe()
     }
   }, [abrirConta, avisar])
+
+  /**
+   * Grava a diferença entre o último estado que o banco confirmou e o estado atual da tela, calculada na hora de enviar e não na hora
+   * da mudança. Sem rede, nada se perde: o próximo envio, ou a volta da internet, manda tudo o que faltou (auditoria A12; antes a
+   * mudança que falhava sumia, porque o painel já dava como gravada).
+   */
+  const sincronizar = useCallback(() => {
+    const id = userId.current
+    if (!id) return
+    pendentes.current++
+    fila.current = fila.current
+      .then(async () => {
+        const antes = gravado.current
+        const depois = alvo.current
+        if (!antes || !depois || antes === depois || userId.current !== id) return
+        try {
+          await enviar(antes, depois, id)
+          if (gravado.current === antes) gravado.current = depois
+          if (avisouSemRede.current) {
+            avisouSemRede.current = false
+            avisar('Pronto, a internet voltou e salvei o que faltava.')
+          }
+        } catch (e) {
+          // Sem rede: a mudança fica na tela e vai de novo quando a internet voltar. Não relê o banco aqui: o supabase-js repete a
+          // leitura por alguns segundos, e uma releitura que pega a rede de volta apagaria da tela o que ainda não foi salvo.
+          if (e instanceof ErroRede || !navigator.onLine) {
+            if (!avisouSemRede.current) avisar('Sem conexão: ainda não salvei. Salvo assim que a internet voltar.')
+            avisouSemRede.current = true
+            return
+          }
+          // O banco recusou (sessão vencida, acesso bloqueado) ou a Granninha mudou a mesma linha pelo WhatsApp: volta ao que está salvo.
+          try {
+            const novo = await carregar(depois.usuario.email)
+            if (userId.current !== id) return
+            gravado.current = novo
+            alvo.current = novo
+            carregadoEm.current = Date.now()
+            setS(novo)
+            avisar(e instanceof ErroConflito ? 'Isso já tinha mudado pelo WhatsApp. Atualizei seus dados, confira antes de mexer de novo.' : 'Não consegui salvar a última mudança. Recarreguei seus dados.')
+          } catch {
+            avisar('Não consegui salvar a última mudança. Confira sua internet.')
+          }
+        }
+      })
+      .finally(() => pendentes.current--)
+  }, [avisar])
 
   // Toda mudança de estado: a demonstração vai para o navegador; a conta de verdade vai para o banco.
   useEffect(() => {
@@ -137,38 +189,25 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
       return
     }
-    const id = userId.current
-    const antes = gravado.current
-    if (!id || !antes || antes === s || !s.sessao.logado) return
-    gravado.current = s
-    pendentes.current++
-    fila.current = fila.current
-      .then(() => enviar(antes, s, id))
-      .finally(() => pendentes.current--)
-      .catch(async (e) => {
-        // O banco recusou (sem internet, sessão vencida ou acesso bloqueado), ou a Granninha mudou a mesma linha pelo WhatsApp
-        // enquanto a tela estava aberta: volta ao que está salvo de verdade.
-        avisar(e instanceof ErroConflito ? 'Isso já tinha mudado pelo WhatsApp. Atualizei seus dados, confira antes de mexer de novo.' : 'Não consegui salvar a última mudança. Recarreguei seus dados.')
-        try {
-          const e = await carregar(s.usuario.email)
-          gravado.current = e
-          setS(e)
-        } catch {
-          /* se nem recarregar deu, mantém a tela como está */
-        }
-      })
-  }, [s, avisar])
+    if (!userId.current || !gravado.current || !s.sessao.logado || s === alvo.current) return
+    alvo.current = s
+    sincronizar()
+  }, [s, sincronizar])
 
   // A Granninha também grava (pelo WhatsApp). Ao voltar para o painel, relê o banco para não
   // sobrescrever com uma cópia velha o que ela anotou enquanto a tela estava em segundo plano.
   useEffect(() => {
+    const pendente = () => !!alvo.current && alvo.current !== gravado.current
     const recarregar = async () => {
       if (document.visibilityState !== 'visible' || !userId.current || pendentes.current > 0) return
+      // Mudança que ainda não chegou ao banco (ficou sem rede): manda antes, senão a releitura a apagaria da tela.
+      if (pendente()) return sincronizar()
       if (Date.now() - carregadoEm.current < 15_000) return
       try {
         const e = await carregar(gravado.current?.usuario.email ?? '')
-        if (pendentes.current === 0 && userId.current) {
+        if (pendentes.current === 0 && userId.current && !pendente()) {
           gravado.current = e
+          alvo.current = e
           carregadoEm.current = Date.now()
           setS(e)
         }
@@ -176,13 +215,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
         /* sem conexão: tenta na próxima volta */
       }
     }
+    const voltouRede = () => {
+      if (userId.current && pendente()) sincronizar()
+    }
     document.addEventListener('visibilitychange', recarregar)
     window.addEventListener('focus', recarregar)
+    window.addEventListener('online', voltouRede)
     return () => {
       document.removeEventListener('visibilitychange', recarregar)
       window.removeEventListener('focus', recarregar)
+      window.removeEventListener('online', voltouRede)
     }
-  }, [])
+  }, [sincronizar])
 
   const mut = useCallback((fn: (s: Estado) => Estado) => setS((a) => fn(a)), [])
 
@@ -304,6 +348,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       entrarDemo: () => {
         userId.current = null
         gravado.current = null
+        alvo.current = null
         setS(estadoDemo())
       },
       sair: () => {
@@ -311,6 +356,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         limparDemo()
         userId.current = null
         gravado.current = null
+        alvo.current = null
         setS(estadoVazio())
         if (!eraDemo) void supabase?.auth.signOut()
       },

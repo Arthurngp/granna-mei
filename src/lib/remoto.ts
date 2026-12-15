@@ -5,7 +5,7 @@
  */
 import { hoje } from './format'
 import { categoriasPadrao, VERSAO } from './seed'
-import { ErroConflito, GRAVACAO, planoDeGravacao, type Linha, type Regra } from './diferenca'
+import { ehFalhaDeRede, ErroConflito, ErroRede, GRAVACAO, planoDeGravacao, type Linha, type Regra } from './diferenca'
 import { supabase } from './supabase'
 import type { Carteira, Categoria, Conta, Estado, Fixa, Lancamento, StatusAssinatura } from './tipos'
 
@@ -45,7 +45,7 @@ function perfilDe(s: Estado): Linha {
 }
 
 function erro(e: { message: string } | null) {
-  if (e) throw new Error(e.message)
+  if (e) throw ehFalhaDeRede(e.message) ? new ErroRede(e.message) : new Error(e.message)
 }
 
 /** Lê uma tabela inteira do cliente, de mil em mil linhas (o servidor limita cada resposta). */

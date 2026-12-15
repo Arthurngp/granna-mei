@@ -69,6 +69,12 @@ export class ErroConflito extends Error {
   }
 }
 
+/** A gravação nem chegou ao banco (sem internet, rede caiu, tempo esgotado): o painel guarda a mudança e manda de novo depois. */
+export class ErroRede extends Error {}
+
+/** O supabase-js devolve a falha de transporte como "<nome do erro do fetch>: ..."; erro do próprio banco nunca começa assim. */
+export const ehFalhaDeRede = (mensagem: string) => /^(TypeError|FetchError|AbortError|TimeoutError|AuthRetryableFetchError)\b/.test(mensagem)
+
 export function planoDeGravacao<T extends { id: string }>(antes: T[], depois: T[], regra: Regra<T>): Plano {
   const { para, guarda, inteira } = regra
   const mapaAntes = new Map(antes.map((x) => [x.id, x]))
