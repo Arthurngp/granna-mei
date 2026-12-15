@@ -473,6 +473,42 @@ await caso('a decisão por si só: cada estado tem um caminho', async () => {
   assert.equal(decidir(madura({ tipo: 'audio' }), agora).acao, 'avisar', 'mídia sem o evento guardado')
 })
 
+/* ---------------- A9: o que a varredura retomou fica em voo até terminar ---------------- */
+
+await caso('A9: a volta seguinte da varredura não toma por morta a mensagem que ela mesma retomou e ainda está rodando', async () => {
+  // Depois de um deploy, a varredura retoma uma mensagem que nunca começou. Um minuto depois ela ainda está na IA, já marcada
+  // "processando", e a varredura seguinte a tomava por morta: fechava a linha e mandava a cliente "mandar de novo" (o reenvio dobrava).
+  const voo = new Set<string>()
+  const tarefas: (() => Promise<void>)[] = []
+  const enviados: string[] = []
+  const fechadas: string[] = []
+  let soltar!: () => void
+  const iaRespondeu = new Promise<void>((ok) => (soltar = ok))
+  const p = { id: 'RET-VOO', telefone: NUM, tipo: 'texto', texto: 'gastei 50 de gasolina', erro: NA_FILA as string | null, criado_em: new Date(Date.now() - 2000).toISOString(), evento: null }
+  const d = {
+    buscar: async () => [{ ...p }],
+    fechar: async (id: string) => (fechadas.push(id), true),
+    enfileirar: (_t: string, tarefa: () => Promise<void>) => void tarefas.push(tarefa),
+    processar: async () => {
+      p.erro = PROCESSANDO
+      await iaRespondeu
+      return { status: 'ok' }
+    },
+    enviar: async (_para: string, texto: string) => void enviados.push(texto),
+    ehCliente: async () => true,
+    emVoo: () => voo,
+  }
+  await varrerPresas(d)
+  assert.equal(tarefas.length, 1, 'a 1ª volta retoma a mensagem')
+  const rodando = tarefas[0]()
+  await varrerPresas(d)
+  assert.deepEqual({ fechadas, enviados }, { fechadas: [], enviados: [] }, 'fechou e avisou "tive um problema" de uma mensagem que estava rodando')
+  assert.equal(tarefas.length, 1, 'e não pode enfileirar de novo')
+  soltar()
+  await rodando
+  assert.equal(voo.has('RET-VOO'), false, 'terminou e tem que sair do em voo, senão a varredura nunca mais olha para ela')
+})
+
 srv.close()
 wa.close()
 console.log(falhas ? `\n${falhas} falha(s) de ${n + falhas}` : `\n${n} casos ok`)

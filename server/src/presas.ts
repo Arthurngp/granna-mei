@@ -151,12 +151,16 @@ export async function varrerPresas(d: DepsVarredura, agora = Date.now()): Promis
     if (dec.acao === 'esperar') continue
     if (dec.acao === 'reprocessar') {
       log.push(`retomando ${p.id} (${p.tipo})`)
+      // Em voo até terminar: senão a volta do minuto seguinte vê a linha "processando" e a toma por morta (auditoria A9).
+      d.emVoo().add(p.id)
       d.enfileirar(p.telefone, async () => {
         try {
           const r = await d.processar(dec.ev, { jaRegistrada: true })
           if (r.para && r.resposta) await d.enviar(r.para, r.resposta, r.msgId ?? p.id)
         } catch (e) {
           console.error('[presas] retomar', p.id, (e as Error).message)
+        } finally {
+          d.emVoo().delete(p.id)
         }
       })
       continue
