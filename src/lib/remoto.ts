@@ -203,7 +203,6 @@ export interface PerfilPublico {
   cidade?: string
   uf?: string
   faturamento_faixa?: string
-  renda_faixa?: string
   /** Quando a pessoa respondeu o passo "Quer me contar mais?" (só ao salvar; ao pular fica vazio). */
   perfil_em?: string
 }
