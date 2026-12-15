@@ -9,7 +9,8 @@ Arthur, pelo terminal (a sessão de IA não aplica DDL em produção).
     /usr/bin/python3 -I server/scripts/rodar-migration.py --aplicar avisos
 
   mei 20261215180000_perfil_mei.sql   pergunta "Você é MEI?" (2026-12-15): coluna nova perfis.mei (null = não respondeu) e o cliente pode gravá-la.
-          Só acrescenta; nenhuma linha muda. Sem ela o painel e o servidor seguem como hoje (não perguntam). Compatível com tudo que está no ar.
+          Quem já tem o lembrete do DAS fica marcado como MEI (não ouve a pergunta de novo); ninguém mais muda. Sem ela o painel e o servidor
+          seguem como hoje (não perguntam). Compatível com tudo que está no ar.
   cortesiastripe 20261215050000_admin_cortesia_stripe.sql   auditoria A6: o admin não dá cortesia a quem tem assinatura viva na Stripe (que seguiria cobrando)
           e "Liberar como em dia" zera o atraso. Troca só admin_acao, mesma assinatura; nenhuma linha muda. Rodar depois do backup.
           O ANTES mostra quem já está em cortesia com assinatura viva: esses precisam ser cancelados na Stripe à mão.
@@ -119,7 +120,9 @@ CONFERE = {
     "mei": """select
         (select count(*) from information_schema.columns where table_schema='public' and table_name='perfis' and column_name='mei') as coluna,
         (select count(*) from information_schema.column_privileges where table_schema='public' and table_name='perfis' and column_name='mei'
-           and grantee='authenticated' and privilege_type='UPDATE') as cliente_grava""",
+           and grantee='authenticated' and privilege_type='UPDATE') as cliente_grava,
+        (select count(*) from public.perfis p where exists (select 1 from public.fixas f where f.user_id = p.id and f.das)) as com_lembrete_das,
+        (select count(*) from public.perfis p where to_jsonb(p) ->> 'mei' = 'true') as marcados_mei""",
     # A recusa nova está na admin_acao? Quem já está em cortesia com assinatura viva na Stripe (cancelar à mão)? Só leitura.
     "cortesiastripe": """select
         (select count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname='admin_acao'
