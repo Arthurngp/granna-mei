@@ -24,6 +24,20 @@ export function categoriasPadrao(ramo: string): Categoria[] {
   ]
 }
 
+/**
+ * Categorias ao (re)fazer o cadastro: as que a pessoa já tem ficam (criadas, renomeadas ou apagadas por ela). Só o nome de fábrica de
+ * "material" acompanha o ramo escolhido. Antes o cadastro trocava a lista inteira pela de fábrica e apagava as categorias criadas (auditoria A10).
+ */
+export function categoriasDoRamo(atuais: Categoria[], ramo: string): Categoria[] {
+  const fabrica = categoriasPadrao(ramo)
+  if (!atuais.length) return fabrica
+  const nomesDeFabrica = new Set(['Material', ...Object.values(MATERIAL_POR_RAMO)])
+  const material = fabrica.find((c) => c.id === 'material')!.nome
+  // Objetos novos de propósito: a lista de fábrica de quem acabou de chegar só existe na memória, e a gravação (inteira) só escreve o que mudou de
+  // objeto. Devolver as mesmas deixaria o banco só com "material", e a carga seguinte leria só ela.
+  return atuais.map((c) => ({ ...c, ...(c.id === 'material' && nomesDeFabrica.has(c.nome) ? { nome: material } : {}) }))
+}
+
 const prefsPadrao = () => ({ resumoDia: 1, resumoHora: '08:00', lembreteHora: '09:00', antecedencia: 1, ocultar: false })
 
 export function estadoVazio(): Estado {
