@@ -120,8 +120,9 @@ const db = createServer(async (req, res) => {
       rows = [...rows].sort((a, b) => (dir === 'desc' ? -1 : 1) * comparar(a[col] ?? '', String(b[col] ?? '')))
     }
     const off = Number(url.searchParams.get('offset') ?? 0)
-    const lim = url.searchParams.get('limit')
-    rows = rows.slice(off, lim ? off + Number(lim) : undefined)
+    // Como o PostgREST (max-rows 1000): cada resposta vem cortada em 1000 linhas, sem erro nenhum. Quem precisa de tudo pagina.
+    const lim = Math.min(Number(url.searchParams.get('limit') ?? Infinity), 1000)
+    rows = rows.slice(off, off + lim)
     const cols = (url.searchParams.get('select') ?? '*').split(',')
     const proj = cols.includes('*') ? rows : rows.map((r) => Object.fromEntries(cols.map((c) => [c, r[c] ?? null])))
     const cab: Record<string, string> = prefer.includes('count=exact') ? { 'Content-Range': total ? `0-${total - 1}/${total}` : '*/0' } : {}

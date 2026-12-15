@@ -462,6 +462,18 @@ await caso('conta que já tem lançamento: o saldo dito é o de hoje (o inicial 
   assert.equal(saldoDe('banco'), 500)
 })
 
+await caso('A11: conta com mais de 1000 lançamentos: o saldo dito continua sendo o de hoje (a leitura não pode parar em 1000)', async () => {
+  semearNova()
+  await confirmar()
+  await fala('4')
+  await fala('nubank')
+  for (let i = 0; i < 1200; i++) E.tabelas.lancamentos.push({ user_id: NOVA, id: `l${String(i).padStart(4, '0')}`, tipo: 'saida', valor: 1, carteira_id: 'banco', data: HOJE, descricao: 'x', pessoal: false })
+  const r = await fala('500')
+  assert.match(r, /^Anotei R\$ 500,00 no Nubank\./, r)
+  assert.equal(Number(carteiras().find((c) => c.id === 'banco')!.saldo_inicial), 1700, 'o inicial descontou só os 1000 primeiros lançamentos')
+  assert.equal(saldoDe('banco'), 500)
+})
+
 await caso('cartão sem o dia: pergunta o dia antes de gravar', async () => {
   semearNova()
   await confirmar()

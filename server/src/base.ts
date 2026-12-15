@@ -2,23 +2,15 @@
  * Carrega do banco tudo que as consultas de dinheiro precisam, SÓ deste cliente: carteiras, todos os lançamentos
  * (de mil em mil, para nunca cortar o saldo por limite de página), categorias, contas fixas e contas em aberto.
  */
-import { falhou, paraMov, sb } from './banco.ts'
+import { falhou, paraMov, sb, todas } from './banco.ts'
 import type { Base } from './consultas.ts'
 
 export async function carregarBase(userId: string): Promise<Base> {
-  const lancs: Base['lancs'] = []
-  for (let de = 0; ; de += 1000) {
-    const { data, error } = await sb
-      .from('lancamentos')
-      .select('id,tipo,valor,data,categoria_id,carteira_id,carteira_destino_id,pessoal,descricao,fatura,criado_em')
-      .eq('user_id', userId)
-      .order('data', { ascending: false })
-      .order('id', { ascending: true })
-      .range(de, de + 999)
-    falhou(error, 'lançamentos')
-    lancs.push(...(data ?? []).map((x) => paraMov(x)))
-    if (!data || data.length < 1000) break
-  }
+  const lida = await todas(
+    (de, ate) => sb.from('lancamentos').select('id,tipo,valor,data,categoria_id,carteira_id,carteira_destino_id,pessoal,descricao,fatura,criado_em').eq('user_id', userId).order('data', { ascending: false }).order('id', { ascending: true }).range(de, ate),
+    'lançamentos',
+  )
+  const lancs: Base['lancs'] = lida.map((x) => paraMov(x))
   const [carts, cats, fixas, contas] = await Promise.all([
     sb.from('carteiras').select('id,nome,tipo,saldo_inicial,fechamento,vencimento').eq('user_id', userId),
     sb.from('categorias').select('id,nome').eq('user_id', userId),

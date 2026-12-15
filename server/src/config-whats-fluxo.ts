@@ -8,7 +8,7 @@
  */
 import { centavosDe, saldosDas } from './saldo.ts'
 import { randomUUID } from 'node:crypto'
-import { falhou, sb } from './banco.ts'
+import { falhou, sb, todas } from './banco.ts'
 import {
   abandonou, bancoConhecido, boasVindas, ehRegime, categoriasPadrao, comValorExato, DAS, ehAdiar, ehAproximado, ehEspecie, ehZerado, negacoes, ehNao, ehPronto, ehPular, ehReacao,
   ehSim, fechamentoDe, lerBanco, lerCartao, lerOcupacao, lerRamo, lerReserva, lerValor,
@@ -158,14 +158,8 @@ async function porBanco(userId: string, nome: string, tipo: TipoCarteira): Promi
  * o saldo dito era descartado ("já tem lançamento, não mexi") e a conta ficava negativa (provocação do cadastro, 2026-12-09). */
 /** Põe o saldo de HOJE da conta (o mesmo cálculo do "quanto tenho": saldo inicial + todos os lançamentos). Devolve o saldo de antes. */
 async function porSaldo(userId: string, carteira: string, valor: number): Promise<number> {
-  const [a, b, c] = await Promise.all([
-    sb.from('lancamentos').select('tipo,valor,carteira_id,carteira_destino_id').eq('user_id', userId).eq('carteira_id', carteira),
-    sb.from('lancamentos').select('tipo,valor,carteira_id,carteira_destino_id').eq('user_id', userId).eq('carteira_destino_id', carteira),
-    sb.from('carteiras').select('saldo_inicial').eq('user_id', userId).eq('id', carteira).maybeSingle(),
-  ])
-  falhou(a.error ?? b.error ?? c.error, 'config: lançamentos da conta')
-  const movs = [...(a.data ?? []), ...(b.data ?? [])].map((l) => ({ tipo: l.tipo as string, valor: Number(l.valor), carteiraId: l.carteira_id as string, carteiraDestinoId: (l.carteira_destino_id as string | null) ?? undefined }))
-  const efeito = saldosDas([{ id: carteira, saldoInicial: 0 }], movs)[carteira] ?? 0
+  const [efeito, c] = await Promise.all([efeitoNaConta(userId, carteira), sb.from('carteiras').select('saldo_inicial').eq('user_id', userId).eq('id', carteira).maybeSingle()])
+  falhou(c.error, 'config: lançamentos da conta')
   falhou((await sb.from('carteiras').update({ saldo_inicial: centavosDe(valor - efeito) }).eq('user_id', userId).eq('id', carteira)).error, 'config: saldo')
   return centavosDe(Number((c.data as { saldo_inicial?: number } | null)?.saldo_inicial ?? 0) + efeito)
 }
@@ -540,16 +534,21 @@ async function resumoDoCadastro(userId: string): Promise<string> {
   return linhas.length ? `Até agora eu anotei:\n${linhas.map((l) => `• ${l}`).join('\n')}` : 'Ainda não anotei nenhuma conta.'
 }
 
+/** Quanto os lançamentos já mexeram na conta. Todos, de mil em mil: uma conta com mais de 1000 errava o saldo (auditoria A11). */
+async function efeitoNaConta(userId: string, carteira: string): Promise<number> {
+  const [a, b] = await Promise.all([
+    todas((de, ate) => sb.from('lancamentos').select('id,tipo,valor,carteira_id,carteira_destino_id').eq('user_id', userId).eq('carteira_id', carteira).order('id').range(de, ate), 'config: lançamentos da conta'),
+    todas((de, ate) => sb.from('lancamentos').select('id,tipo,valor,carteira_id,carteira_destino_id').eq('user_id', userId).eq('carteira_destino_id', carteira).order('id').range(de, ate), 'config: lançamentos da conta'),
+  ])
+  const movs = [...a, ...b].map((l) => ({ tipo: l.tipo as string, valor: Number(l.valor), carteiraId: l.carteira_id as string, carteiraDestinoId: (l.carteira_destino_id as string | null) ?? undefined }))
+  return saldosDas([{ id: carteira, saldoInicial: 0 }], movs)[carteira] ?? 0
+}
+
 /** Saldo de hoje da conta (inicial + lançamentos), sem mexer em nada. */
 async function saldoDe(userId: string, carteira: string): Promise<number> {
-  const [a, b, c] = await Promise.all([
-    sb.from('lancamentos').select('tipo,valor,carteira_id,carteira_destino_id').eq('user_id', userId).eq('carteira_id', carteira),
-    sb.from('lancamentos').select('tipo,valor,carteira_id,carteira_destino_id').eq('user_id', userId).eq('carteira_destino_id', carteira),
-    sb.from('carteiras').select('saldo_inicial').eq('user_id', userId).eq('id', carteira).maybeSingle(),
-  ])
-  falhou(a.error ?? b.error ?? c.error, 'config: saldo da conta')
-  const movs = [...(a.data ?? []), ...(b.data ?? [])].map((l) => ({ tipo: l.tipo as string, valor: Number(l.valor), carteiraId: l.carteira_id as string, carteiraDestinoId: (l.carteira_destino_id as string | null) ?? undefined }))
-  return centavosDe(Number((c.data as { saldo_inicial?: number } | null)?.saldo_inicial ?? 0) + (saldosDas([{ id: carteira, saldoInicial: 0 }], movs)[carteira] ?? 0))
+  const [efeito, c] = await Promise.all([efeitoNaConta(userId, carteira), sb.from('carteiras').select('saldo_inicial').eq('user_id', userId).eq('id', carteira).maybeSingle()])
+  falhou(c.error, 'config: saldo da conta')
+  return centavosDe(Number((c.data as { saldo_inicial?: number } | null)?.saldo_inicial ?? 0) + efeito)
 }
 
 /** Conta criada no cadastro e ainda sem uso (sem lançamento, sem cartão pago por ela): pode sair sem perder nada. */

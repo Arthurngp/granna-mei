@@ -273,6 +273,36 @@ await caso('fatura com DOIS cartões: pergunta o número, e o "sim" ainda pergun
   assert.equal(lancsU1().filter((l) => l.carteira_id === 'cartao2').length, 3)
 })
 
+/* ---------- A11: cartão com mais de 1000 compras (o banco devolve no máximo 1000 linhas por leitura) ---------- */
+
+const { contextoDe } = await import('../src/banco.ts')
+/** Compras antigas no cartão, gravadas antes de tudo: numa leitura sem paginar elas ocupam as 1000 linhas e o que veio depois some. */
+const comprasAntigas = (n: number) => {
+  for (let i = 0; i < n; i++) E.tabelas.lancamentos.push({ user_id: U1, id: `antiga-${String(i).padStart(4, '0')}`, tipo: 'compra_cartao', valor: 10, data: '2025-01-15', carteira_id: 'cartao', descricao: `Compra ${i}`, pessoal: false, fatura: '2025-01' })
+}
+
+await caso('A11: 1200 compras já pagas e uma nova de R$ 100: a fatura em aberto é R$ 100 (é dela que sai o "paguei a fatura")', async () => {
+  comprasAntigas(1200)
+  E.tabelas.lancamentos.push(
+    { user_id: U1, id: 'pg-2025-01', tipo: 'transferencia', valor: 12000, data: '2025-02-10', carteira_id: 'nubank', carteira_destino_id: 'cartao', descricao: 'Fatura', pessoal: false },
+    { user_id: U1, id: 'nova', tipo: 'compra_cartao', valor: 100, data: HOJE, carteira_id: 'cartao', descricao: 'Mercado', pessoal: false, fatura: HOJE.slice(0, 7) },
+  )
+  const ctx = await contextoDe(U1, HOJE)
+  assert.deepEqual((ctx.faturasAbertas ?? []).map((f) => [f.cartaoId, f.falta]), [['cartao', 100]], 'o teto de 1000 linhas cortou compras e a fatura saiu errada')
+})
+
+await caso('A11: com 1200 compras antigas no cartão, importar a mesma fatura duas vezes não duplica', async () => {
+  comprasAntigas(1200)
+  ia.documento = FATURA
+  await msgPdf('fatura.pdf')
+  assert.match(await msg('sim'), /anotei as 3 compras no Cartão Inter/)
+  ia.documento = FATURA
+  await msgPdf('fatura.pdf')
+  const b = await msg('sim')
+  assert.equal(lancsU1().filter((l) => l.tipo === 'compra_cartao' && !String(l.id).startsWith('antiga-')).length, 3, 'importou em dobro: ' + b)
+  assert.match(b, /Todas as 3 compras dessa fatura já estavam anotadas/, b)
+})
+
 /* ---------- nome de comprovante ---------- */
 
 await caso('puro: nome de comprovante sem LTDA/SA e sem GRITAR, e nome normal fica como está', async () => {
