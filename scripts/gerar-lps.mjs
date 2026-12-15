@@ -55,7 +55,9 @@ function montarLp(lp) {
   s = troca(s, '>Simples como mandar mensagem</h2>', `>${esc(lp.comoH2)}</h2>`)
   s = troca(s, '<h3 style="font-size:22px">Mande do seu jeito</h3>\n          <p style="color:#4E557A;margin-top:8px">Por texto, áudio, foto do comprovante ou PDF. A Granninha entende e anota na hora.</p>',
     `<h3 style="font-size:22px">${esc(lp.passo2[0])}</h3>\n          <p style="color:#4E557A;margin-top:8px">${esc(lp.passo2[1])}</p>`)
-  s = troca(s, '<details><summary>Preciso instalar algum aplicativo?</summary>', `<details><summary>${esc(lp.faq[0])}</summary><p>${esc(lp.faq[1])}</p></details>\n        <details><summary>Preciso instalar algum aplicativo?</summary>`)
+  // faq: uma pergunta [p, r] ou várias [[p, r], ...], que entram antes das perguntas da home
+  const faqs = Array.isArray(lp.faq[0]) ? lp.faq : [lp.faq]
+  s = troca(s, '<details><summary>Preciso instalar algum aplicativo?</summary>', `${faqs.map(([p, r]) => `<details><summary>${esc(p)}</summary><p>${esc(r)}</p></details>\n        `).join('')}<details><summary>Preciso instalar algum aplicativo?</summary>`)
   s = troca(s, 'Comece hoje e veja quanto sobra no fim do mês.</h2>', `${esc(lp.final)}</h2>`)
   return s
 }

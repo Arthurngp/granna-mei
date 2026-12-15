@@ -6,7 +6,7 @@ import { FaixaAssinatura, FotoPerfil, IconeCarteira, Topo } from '../components/
 import { faturas } from '../lib/cartao'
 import { blobParaDataUrl, prepararFoto } from '../lib/foto'
 import { enviarFoto, removerFoto } from '../lib/remoto'
-import { CampoDinheiro, CampoDinheiroSalvo, Chave, Codigo, Folha, Seg, useAviso } from '../components/ui'
+import { CampoDinheiro, CampoDinheiroSalvo, Codigo, Folha, Seg, useAviso } from '../components/ui'
 import { saldos } from '../lib/calc'
 import { PRECO_ANUAL, PRECO_MENSAL, RAMOS } from '../lib/config'
 import { baixar, csvLancamentos } from '../lib/exportar'
@@ -174,7 +174,7 @@ export default function Ajustes() {
               }}
             />
             <Item I={Bell} titulo="Horários da Granninha" det={`Lembrete de conta às ${s.prefs.lembreteHora} (em liberação)`} onClick={() => setAba('horarios')} />
-            <Item I={Send} titulo="Contador" det={s.contador.nome || 'Cadastre quem recebe seus relatórios'} onClick={() => setAba('contador')} />
+            <Item I={Send} titulo="Contador" det={s.contador.nome || 'Guarde o contato do seu contador'} onClick={() => setAba('contador')} />
           </section>
         </div>
 
@@ -420,7 +420,7 @@ export default function Ajustes() {
       {/* ---------- Contador ---------- */}
       <Folha aberta={aba === 'contador'} onFechar={fechar} titulo="Contador" pe={<button type="button" className="btn btn-pri btn-bloco" onClick={fechar}>Pronto</button>}>
         <div className="pilha">
-          <p className="suave">Quem recebe seus relatórios. O envio é feito na tela Relatórios.</p>
+          <p className="suave">O contato de quem cuida da sua contabilidade. Para mandar os números, baixe a planilha ou o PDF em Relatórios.</p>
           <label className="campo">
             <span>Nome</span>
             <input className="entrada" value={s.contador.nome} onChange={(e) => contador({ nome: e.target.value })} placeholder="Ex.: Sérgio Contabilidade" />
@@ -433,13 +433,6 @@ export default function Ajustes() {
             <span>WhatsApp (opcional)</span>
             <input className="entrada num" type="tel" inputMode="tel" value={s.contador.whats} onChange={(e) => contador({ whats: mascaraFone(e.target.value) })} placeholder="(81) 90000-0000" />
           </label>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, justifyContent: 'space-between' }}>
-            <div>
-              <div style={{ fontWeight: 650 }}>Enviar sozinho todo dia 1</div>
-              <div className="suave pq">Com o fechamento do mês anterior.</div>
-            </div>
-            <Chave rotulo="Enviar automaticamente todo dia 1" ligado={s.contador.auto} onChange={(v) => contador({ auto: v })} />
-          </div>
         </div>
       </Folha>
 
