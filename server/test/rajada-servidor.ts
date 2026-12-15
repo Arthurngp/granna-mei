@@ -5,7 +5,7 @@
  */
 import assert from 'node:assert/strict'
 import { createHmac } from 'node:crypto'
-import { createServer } from 'node:http'
+import { createServer, request } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { E, acao, acoes, ia, lancsU1, NUM, pedidos, semear, U1 } from './_falsos.ts'
 
@@ -166,6 +166,25 @@ await caso('a marcação das juntadas falha em parte: desfaz e atende uma a uma,
   assert.ok(!String(linha('J-h')?.erro ?? '').startsWith('juntada'), 'a J-h ficou marcada como juntada e não foi atendida')
   assert.notEqual(linha('J-i')?.status, 'recebida')
   assert.equal(lancsU1().length, 1)
+})
+
+await caso('corpo do webhook chega em dois pedaços cortando o "ã" de pão: a assinatura bate e a mensagem entra (auditoria A5)', async () => {
+  const corpo = Buffer.from(JSON.stringify(evento('paguei 12 de pão de queijo', 'J-acento')))
+  const sig = 'sha256=' + createHmac('sha256', SEGREDO).update(corpo).digest('hex')
+  const corte = corpo.indexOf(Buffer.from('ã')) + 1 // no meio dos 2 bytes do "ã"
+  const u = new URL(base + '/webhook')
+  const status = await new Promise<number>((ok, falha) => {
+    const r = request({ host: u.hostname, port: u.port, path: u.pathname, method: 'POST', headers: { 'Content-Type': 'application/json', 'Content-Length': corpo.length, 'x-webhook-signature': sig } }, (res) => {
+      res.resume()
+      res.on('end', () => ok(res.statusCode ?? 0))
+    })
+    r.on('error', falha)
+    r.write(corpo.subarray(0, corte))
+    setTimeout(() => r.end(corpo.subarray(corte)), 50) // pausa para o servidor receber dois "data"
+  })
+  assert.equal(status, 200, `o webhook recusou com ${status}`)
+  await esperar(() => String(linha('J-acento')?.texto ?? '').includes('pão'))
+  assert.match(String(linha('J-acento')?.texto ?? ''), /pão de queijo/, 'o texto chegou estragado: ' + JSON.stringify(linha('J-acento')?.texto))
 })
 
 srv.close()
