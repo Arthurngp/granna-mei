@@ -8,6 +8,11 @@ Arthur, pelo terminal (a sessão de IA não aplica DDL em produção).
     /usr/bin/python3 -I server/scripts/rodar-migration.py --aplicar oferta
     /usr/bin/python3 -I server/scripts/rodar-migration.py --aplicar avisos
 
+  mei 20261215180000_perfil_mei.sql   pergunta "Você é MEI?" (2026-12-15): coluna nova perfis.mei (null = não respondeu) e o cliente pode gravá-la.
+          Só acrescenta; nenhuma linha muda. Sem ela o painel e o servidor seguem como hoje (não perguntam). Compatível com tudo que está no ar.
+  cortesiastripe 20261215050000_admin_cortesia_stripe.sql   auditoria A6: o admin não dá cortesia a quem tem assinatura viva na Stripe (que seguiria cobrando)
+          e "Liberar como em dia" zera o atraso. Troca só admin_acao, mesma assinatura; nenhuma linha muda. Rodar depois do backup.
+          O ANTES mostra quem já está em cortesia com assinatura viva: esses precisam ser cancelados na Stripe à mão.
   interacoes 20261210130000_admin_interacoes.sql   aba Interações do admin: função só de leitura admin_interacoes (volume por tipo, enviadas, reagidas,
           áudio e documento lidos, minutos e custo por métrica), travada por eh_admin(). Nenhuma tabela ou linha muda. Compatível com tudo que está no ar.
   segexclusao 20261126030000_seguranca_exclusao_codigo.sql   auditoria de 26/11: o cliente não consegue mais antecipar a própria exclusão (qualquer pedido vira hoje + 30 dias;
@@ -105,9 +110,21 @@ MIGRATIONS = {
     "configia": "20261124140000_config_ia.sql",
     "iaanthropic": "20261124150000_ia_chaves_anthropic.sql",
     "interacoes": "20261210130000_admin_interacoes.sql",
+    "cortesiastripe": "20261215050000_admin_cortesia_stripe.sql",
+    "mei": "20261215180000_perfil_mei.sql",
 }
 # O que olhar antes e depois de cada uma.
 CONFERE = {
+    # A coluna existe e o cliente pode gravá-la? (has_column_privilege daria erro sem a coluna; por isso o information_schema.)
+    "mei": """select
+        (select count(*) from information_schema.columns where table_schema='public' and table_name='perfis' and column_name='mei') as coluna,
+        (select count(*) from information_schema.column_privileges where table_schema='public' and table_name='perfis' and column_name='mei'
+           and grantee='authenticated' and privilege_type='UPDATE') as cliente_grava""",
+    # A recusa nova está na admin_acao? Quem já está em cortesia com assinatura viva na Stripe (cancelar à mão)? Só leitura.
+    "cortesiastripe": """select
+        (select count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname='admin_acao'
+           and pg_get_functiondef(p.oid) like '%seguiria cobrando durante a cortesia%') as recusa_nova,
+        (select count(*) from public.assinaturas where status = 'cortesia' and stripe_subscription_id is not null and cancela_em is null) as cortesia_com_stripe_viva""",
     # A função da aba Interações existe? Quem pode chamá-la (anon tem que ficar de fora)? Só leitura.
     "interacoes": """select
         (select count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname='admin_interacoes') as funcao,
