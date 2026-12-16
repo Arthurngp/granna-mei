@@ -88,6 +88,16 @@ caso('pagamento acima do devido não vira gasto', () => {
   assert.equal(mes(ls, '2026-12').saiu, 100)
 })
 
+caso('pagamento dividido entre várias compras não perde centavo (3 de 10 pagas com 10 davam 9,99)', () => {
+  const ls = [compra('a', 10, '2026-11-20', '2026-12'), compra('b', 10, '2026-11-21', '2026-12'), compra('c', 10, '2026-11-22', '2026-12'), paga('p1', 10, '2026-12-10')]
+  assert.equal(mes(ls, '2026-12').saiu, 10)
+  const tres = [compra('x', 33.33, '2026-11-20', '2026-12', 'material'), compra('y', 33.33, '2026-11-20', '2026-12', 'luz'), compra('z', 33.34, '2026-11-20', '2026-12'), paga('p1', 50, '2026-12-10'), paga('p2', 50, '2027-01-10')]
+  assert.equal(mes(tres, '2026-12').saiu, 50)
+  assert.equal(mes(tres, '2027-01').saiu, 50)
+  // cada fatia é centavo exato (o resumo soma sem arredondar)
+  for (const l of efetivos(tres, CARTS)) assert.equal(Math.round(l.valor * 100) / 100, l.valor)
+})
+
 caso('parcelado 3x em faturas seguidas: cada mês conta só a parcela paga', () => {
   const ls = [
     compra('mat-1', 400, '2026-11-20', '2026-12', 'material'),
