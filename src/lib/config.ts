@@ -11,9 +11,10 @@ export const MANUTENCAO = false
 /**
  * Versão dos termos de uso e da política de privacidade (site/termos.html e site/privacidade.html). O cadastro manda essa versão nos
  * metadados e o banco a grava em perfis.termos_versao com a hora dele; quem não tem a versão atual vê a tela de aceite (AceiteTermos).
- * Mudou o texto de forma relevante: subir o número aqui e no topo das páginas.
+ * Cada aceite também vira uma linha em termos_aceites (versão, hora, IP e navegador), a prova do consentimento.
+ * Mudou o texto: subir o número aqui, no topo das páginas e em site/termos-versao.json (o CI recusa texto novo com a versão velha).
  */
-export const TERMOS_VERSAO = '1 (2026-12-14)'
+export const TERMOS_VERSAO = '2 (2026-12-16)'
 
 export const PRECO_MENSAL = 29.9
 export const PRECO_ANUAL = 299.9

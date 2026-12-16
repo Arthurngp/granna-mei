@@ -318,6 +318,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
         }
         rastrear('cadastro_concluido')
         limparDemo()
+        // O gatilho do banco já gravou a versão no perfil, mas sem IP (roda fora da requisição). Esta chamada grava a linha do histórico
+        // com IP e navegador. Falhou: o cadastro segue, e o perfil continua com a versão e a hora.
+        const aceite = await supabase.rpc('registrar_aceite', { p_versao: TERMOS_VERSAO })
+        if (aceite.error) console.error('[termos] histórico do aceite não gravado:', aceite.error.message)
         try {
           await abrirConta(data.user.id, email)
         } catch {
