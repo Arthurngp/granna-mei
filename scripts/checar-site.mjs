@@ -2,6 +2,7 @@
 // que as perguntas visíveis, e nenhum texto chama de "em breve" o que já está no ar ou promete o que não existe. E todo script ou
 // estilo de terceiro que o site ou o painel carregam tem o dono citado na política de privacidade (A16).
 // O que a Granninha faz de verdade mora no MANUAL de server/src/ajuda.ts. Uso: node scripts/checar-site.mjs (sai com 1 se achar problema).
+import { createHash } from 'node:crypto'
 import { readdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -48,6 +49,17 @@ for (const arq of [...paginas(SITE), join(SITE, '..', 'index.html')]) {
     if (achou) problemas.push(`${nome}: promete o que não é verdade: "${achou[0]}"`)
   }
 }
+// A prova do aceite (tabela termos_aceites) diz a VERSÃO aceita. Para ela dizer qual TEXTO a pessoa leu, cada versão fica amarrada à
+// impressão digital (sha256) do texto visível de termos.html e privacidade.html. Mudou o texto: subir TERMOS_VERSAO no painel e gravar a
+// versão e as impressões novas em site/termos-versao.json (este script as imprime). Quem tem a versão velha vê a tela de aceite de novo.
+const digital = (f) => createHash('sha256').update(texto(readFileSync(join(SITE, f), 'utf8').split('<main>')[1].split('</main>')[0])).digest('hex')
+const fixado = JSON.parse(readFileSync(join(SITE, 'termos-versao.json'), 'utf8'))
+const agora = { termos: digital('termos.html'), privacidade: digital('privacidade.html') }
+const doPainel = readFileSync(join(SITE, '..', 'src', 'lib', 'config.ts'), 'utf8').match(/TERMOS_VERSAO = '([^']+)'/)?.[1]
+if (doPainel !== fixado.versao) problemas.push(`TERMOS_VERSAO do painel (${doPainel}) não é a de site/termos-versao.json (${fixado.versao})`)
+for (const k of ['termos', 'privacidade'])
+  if (agora[k] !== fixado[k]) problemas.push(`o texto de ${k}.html mudou e a versão dos termos não: suba TERMOS_VERSAO e grave em site/termos-versao.json ${JSON.stringify({ versao: '<nova>', ...agora })}`)
+
 for (const p of problemas) console.log('  ' + p)
 console.log(problemas.length ? `${problemas.length} problema(s) no site` : 'site ok')
 process.exit(problemas.length ? 1 : 0)
