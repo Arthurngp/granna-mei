@@ -793,7 +793,7 @@ export function FolhaExcluir({ aberta, onFechar }: { aberta: boolean; onFechar: 
           Nesse prazo você ainda entra aqui para desistir. Se desistir, é só confirmar seu número de novo para a Granninha voltar a te atender.
         </p>
         <p>
-          Se você assina, a cobrança também para: sua assinatura não renova. Você usa o que já pagou até o fim do período, e se desistir ela volta a renovar sozinha.
+          Se você assina, a cobrança também para: sua assinatura não renova. Mas a conta é apagada nos 30 dias mesmo que o período pago vá além disso. Para usar até o fim do que já pagou, cancele só a assinatura, em Assinatura, e exclua a conta depois. Se desistir da exclusão, a assinatura volta a renovar sozinha.
         </p>
         <button type="button" className="btn btn-sec" onClick={() => baixarTudo(s)}>
           <Download size={18} />
