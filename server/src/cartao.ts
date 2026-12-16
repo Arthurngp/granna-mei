@@ -115,7 +115,16 @@ function alocar(lancs: MovCartao[], cartaoId: string) {
       if (r <= 0.004) continue
       const usa = Math.min(sobra, r)
       const totalF = grupos.get(f)!.reduce((a, x) => a + x.valor, 0)
-      for (const compra of grupos.get(f)!) fatias.push({ compra, pagamento: p, valor: (compra.valor / totalF) * usa })
+      // Em centavos, pela soma acumulada: as fatias somam exatamente o que o pagamento cobriu (arredondar cada uma perdia centavo).
+      const usaC = Math.round(usa * 100)
+      let acum = 0
+      let feitoC = 0
+      for (const compra of grupos.get(f)!) {
+        acum += compra.valor
+        const ateC = Math.round((acum / totalF) * usaC)
+        fatias.push({ compra, pagamento: p, valor: (ateC - feitoC) / 100 })
+        feitoC = ateC
+      }
       resta.set(f, cent(r - usa))
       alocado.set(f, (alocado.get(f) ?? 0) + usa)
       sobra -= usa
