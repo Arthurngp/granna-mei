@@ -9,7 +9,7 @@
 import assert from 'node:assert/strict'
 import { descreverNovo, devePerguntar, pareceMesmoLancamento, respostaDuplicata, temPistaDeCorrecao } from '../src/duplicata.ts'
 import type { Acao, Contexto } from '../src/interpretar.ts'
-import { acao, acoes, caso, E, fim, ia, lancsU1, msg, saldoNoBanco, SEM_ACAO, U1 } from './_falsos.ts'
+import { acao, acoes, caso, E, fim, ia, lancsU1, msg, msgFoto, saldoNoBanco, SEM_ACAO, U1 } from './_falsos.ts'
 
 /* ---------- partes puras ---------- */
 
@@ -188,6 +188,48 @@ await caso('quando a IA acerta e classifica como "corrigir", muda o anterior e m
   assert.match(r, /Agora: .*Prestação de serviço/)
   assert.equal(lancsU1().length, 1)
   assert.equal(saldoNoBanco('nubank'), 1290)
+})
+
+const CORRIGE = [/o mercado não foi/, { ...SEM_ACAO, intencao: 'corrigir', correcao: 'o mercado foi 60' }] as [RegExp, unknown]
+const NAO_SERVE = /não corrijo de uma vez/
+
+await caso('última mensagem foi importar extrato com vários lançamentos: "o mercado não foi 50, foi 60" não apaga o extrato inteiro', async () => {
+  const T = (descricao: string, valor: number) => ({ descricao, valor, movimento: 'saida', data: '2026-11-20' })
+  ia.documento = { tipo: 'extrato', meio: null, vencimento: null, resumo: 'Extrato', banco: 'Nubank', saldo: null, transacoes: [T('Mercado', 50), T('Padaria', 12), T('Farmácia', 33)] }
+  ia.regras = [CORRIGE, [/Correção:/, acoes(acao({ valor: 60, movimento: 'saida', descricao: 'Mercado' }))]]
+  await msgFoto('extrato.jpg')
+  assert.match(await msg('sim'), /anotei os 3 que faltavam/)
+  assert.equal(lancsU1().length, 3)
+  const r = await msg('o mercado não foi 50, foi 60')
+  assert.match(r, NAO_SERVE, r)
+  assert.equal(lancsU1().length, 3, 'o extrato foi apagado e regravado como 1 lançamento')
+  assert.ok(lancsU1().some((l) => Number(l.valor) === 50), 'o lançamento original sumiu')
+})
+
+await caso('última mensagem foi edição ou apagamento: corrigir não reverte nem grava outro', async () => {
+  for (const intencao of ['editar', 'apagar']) {
+    E.tabelas.lancamentos = []
+    E.tabelas.mensagens = []
+    E.tabelas.lancamentos.push({ id: 'l-ed', user_id: U1, tipo: 'saida', valor: 95, data: '2026-12-22', descricao: 'Mercado', carteira_id: 'nubank', categoria_id: null, pessoal: false, origem: 'texto', criado_em: new Date().toISOString() })
+    E.tabelas.mensagens.push({ id: `m-${intencao}`, user_id: U1, texto: 'muda o valor do mercado pra 95', tipo: 'texto', intencao, status: 'ok', desfeita: false, efeitos: { editados: [{ id: 'l-ed', valor: 50 }] }, criado_em: new Date().toISOString() })
+    ia.regras = [CORRIGE, [/Correção:/, acoes(acao({ valor: 60, movimento: 'saida', descricao: 'Mercado' }))]]
+    const r = await msg('o mercado não foi 50, foi 60')
+    assert.match(r, NAO_SERVE, intencao + ': ' + r)
+    assert.deepEqual(lancsU1().map((l) => Number(l.valor)), [95], intencao)
+  }
+})
+
+await caso('mensagem com 2 lançamentos e a releitura devolve 1: não regrava (perderia um)', async () => {
+  ia.regras = [
+    CORRIGE,
+    [/Correção:/, acoes(acao({ valor: 60, movimento: 'saida', descricao: 'Mercado' }))],
+    [/gastei 50 no mercado/, acoes(acao({ valor: 50, movimento: 'saida', descricao: 'Mercado' }), acao({ valor: 30, movimento: 'saida', descricao: 'Padaria' }))],
+  ]
+  await msg('gastei 50 no mercado e 30 na padaria')
+  assert.equal(lancsU1().length, 2)
+  const r = await msg('o mercado não foi 50, foi 60')
+  assert.match(r, NAO_SERVE, r)
+  assert.deepEqual(lancsU1().map((l) => Number(l.valor)).sort(), [30, 50])
 })
 
 await caso('outra mensagem no lugar da resposta: a pergunta é deixada de lado e nada é gravado às cegas', async () => {

@@ -88,6 +88,9 @@ export const MSG = {
         ? 'Não consegui ler o valor nesse PDF. Me diz o que foi e quanto que eu anoto.'
         : 'Não consegui ler o valor nessa foto. Tenta mandar de mais perto, ou me diz o que foi e quanto.',
   /** O valor dito é diferente do da conta em aberto: o jeito de a pessoa escolher entre dar baixa na conta e anotar como outro lançamento. */
+  /** "Corrigir" quando a última coisa que a Granninha fez não é um registro comum (extrato, fatura, edição, apagamento) ou tem vários lançamentos. */
+  corrigirNaoServe: (ultimo: string) =>
+    `A última coisa que fiz foi "${ultimo}", e isso eu não corrijo de uma vez para não bagunçar o que já está anotado. Pra mudar um valor, me manda tipo "muda o valor do mercado pra 60". Pra voltar atrás, responde DESFAZER.`,
   baixaDiferente: (tipo: 'pagar' | 'receber', desc: string, valorConta: string, vencimento: string, valorDito: string) =>
     `A conta de ${desc} está em ${valorConta} (vence ${vencimento}), e você disse ${valorDito}.\n1. Dar baixa na conta, ${tipo === 'receber' ? 'recebendo' : 'pagando'} ${valorDito}\n2. Anotar como ${tipo === 'receber' ? 'outro recebimento' : 'outro gasto'} e deixar a conta aberta\n\nMe manda o número.`,
   apagarTudo: 'Apagar tudo de uma vez é só pelo painel, em Lançamentos. Por aqui eu apago um ou alguns: me diz qual, tipo "apaga o mercado de ontem" ou "apaga os gastos de hoje", que eu mostro e confirmo antes.',
