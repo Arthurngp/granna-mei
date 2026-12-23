@@ -18,7 +18,7 @@ type Perfil = import('../src/avisos.ts').PerfilAviso
 const em = (hhmm: string, dia: string) => new Date(`${dia}T${hhmm}:00-03:00`)
 const HOJE = '2027-01-08'
 const AMANHA = '2027-01-09'
-const CFG = (x: Partial<import('../src/avisos.ts').ConfigTeste> = {}) => ({ modo: 'todos' as const, de: '09:00', ate: '20:00', maxPorCiclo: 15, espacoMs: 0, painelUrl: 'https://granninha.com.br/painel', ...x })
+const CFG = (x: Partial<import('../src/avisos.ts').ConfigTeste> = {}) => ({ modo: 'todos' as const, de: '09:00', ate: '20:00', esperaMin: 0, painelUrl: 'https://granninha.com.br/painel', ...x })
 const perfil = (p: Partial<Perfil> = {}): Perfil => ({
   id: 'u1', nome: 'João da Padaria', whats: '(81) 98888-7777', whats_chave: '8188887777', lembrete_hora: '09:00', antecedencia: 1,
   ocultar: false, exclusao_em: null, assinatura: { status: 'trial', trial_fim: AMANHA }, ...p,
@@ -190,18 +190,30 @@ await caso('sem número para avisar: registra no log e não reserva', async () =
   assert.ok(log.some((l) => /não escreveu para o número atual/.test(l)))
 })
 
-await caso('ritmo: envios espaçados e teto por ciclo (número não oficial que dispara demais é banido)', async () => {
+await caso('ritmo: um por vez, com minutos de intervalo, mesmo com todos os testes acabando no mesmo dia (número que dispara em rajada é banido)', async () => {
   novo()
-  const muitos = Array.from({ length: 5 }, (_, i) => ({ id: `u${i}` }))
-  const f = fake(muitos)
-  const log = await A.rodarAvisosTeste(f.deps, CFG({ maxPorCiclo: 3, espacoMs: 5000 }), em('10:00', HOJE))
-  assert.equal(f.enviados.length, 3)
-  assert.equal(f.esperas.length, 2, 'espera entre um envio e o seguinte, não antes do primeiro')
-  assert.ok(f.esperas.every((ms) => ms >= 5000))
-  assert.ok(log.some((l) => /teto de envios/.test(l)))
-  // O minuto seguinte continua de onde parou, sem repetir quem já recebeu.
-  await A.rodarAvisosTeste(f.deps, CFG({ maxPorCiclo: 3 }), em('10:01', HOJE))
+  const f = fake(Array.from({ length: 5 }, (_, i) => ({ id: `u${i}` })))
+  const c = CFG({ esperaMin: 2 })
+  await A.rodarAvisosTeste(f.deps, c, em('10:00', HOJE))
+  assert.equal(f.enviados.length, 1, 'um só por ciclo')
+  await A.rodarAvisosTeste(f.deps, c, em('10:01', HOJE))
+  assert.equal(f.enviados.length, 1, 'antes do intervalo não sai outro')
+  await A.rodarAvisosTeste(f.deps, c, em('10:02', HOJE))
+  assert.equal(f.enviados.length, 2)
+  // Continua de onde parou, sem repetir quem já recebeu, até acabar a lista.
+  for (let m = 4; m <= 20; m += 2) await A.rodarAvisosTeste(f.deps, c, em(`10:${String(m).padStart(2, '0')}`, HOJE))
   assert.equal(f.enviados.length, 5)
+  assert.equal(new Set([...f.ledger.keys()]).size, 5)
+  assert.equal(A.lerConfigTeste({}).esperaMin, 2)
+  assert.equal(A.lerConfigTeste({ AVISOS_TESTE_ESPERA_MIN: '5' }).esperaMin, 5)
+})
+
+await caso('ensaio mostra TODOS que receberiam de uma vez (é como se conta a fila antes do dia)', async () => {
+  novo()
+  const f = fake(Array.from({ length: 5 }, (_, i) => ({ id: `u${i}` })))
+  const log = await A.rodarAvisosTeste(f.deps, CFG({ modo: 'ensaio', esperaMin: 2 }), em('10:00', HOJE))
+  assert.equal(log.filter((l) => /^ensaio: avisaria/.test(l)).length, 5)
+  assert.equal(f.enviados.length, 0)
 })
 
 await caso('sem a consulta emTeste (dependência ausente) o ciclo não faz nada e não quebra', async () => {
