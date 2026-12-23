@@ -8,6 +8,9 @@ Arthur, pelo terminal (a sessão de IA não aplica DDL em produção).
     /usr/bin/python3 -I server/scripts/rodar-migration.py --aplicar oferta
     /usr/bin/python3 -I server/scripts/rodar-migration.py --aplicar avisos
 
+  bloqueiostripe 20261223200000_admin_bloqueio_stripe.sql   auditoria de 22/12, achado 3: o admin não bloqueia nem dá dias grátis por cima de assinatura
+          viva na Stripe (o botão Bloquear cancela antes, pelo servidor). Troca só admin_acao, mesma assinatura; nenhuma linha muda. SUBSTITUI a
+          cortesiastripe (basta rodar esta). Rodar DEPOIS do servidor e do admin com /admin/cancelar-assinatura no ar.
   carteirafk 20261215200000_lancamento_carteira_fk.sql   auditoria A19: lançamento não aponta para carteira que não existe (chave estrangeira, NO ACTION).
   termos     20261215210000_termos_aceite.sql            auditoria A14: aceite dos termos gravado pelo banco (versão e hora), sem o cliente poder reescrever.
   renda      20261215220000_perfil_sem_renda.sql         auditoria A2: apaga perfis.renda_faixa (dado pessoal sem uso).
@@ -125,6 +128,7 @@ MIGRATIONS = {
     "termos": "20261215210000_termos_aceite.sql",
     "renda": "20261215220000_perfil_sem_renda.sql",
     "aceites": "20261216010000_termos_aceites.sql",
+    "bloqueiostripe": "20261223200000_admin_bloqueio_stripe.sql",
 }
 # O que olhar antes e depois de cada uma.
 CONFERE = {
@@ -161,6 +165,18 @@ CONFERE = {
            and grantee='authenticated' and privilege_type='UPDATE') as cliente_grava,
         (select count(*) from public.perfis p where exists (select 1 from public.fixas f where f.user_id = p.id and f.das)) as com_lembrete_das,
         (select count(*) from public.perfis p where to_jsonb(p) ->> 'mei' = 'true') as marcados_mei""",
+    # As recusas novas estão na admin_acao? Quantas contas têm assinatura na Stripe, e quem está em cortesia com ela viva? Só leitura.
+    "bloqueiostripe": """select
+        (select count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname='admin_acao'
+           and pg_get_functiondef(p.oid) like '%seguiria cobrando o cliente bloqueado%') as recusa_bloqueio,
+        (select count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname='admin_acao'
+           and pg_get_functiondef(p.oid) like '%Dias grátis são só para quem ainda não assina%') as recusa_dias_gratis,
+        (select count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname='admin_acao'
+           and pg_get_functiondef(p.oid) like '%seguiria cobrando durante a cortesia%') as recusa_cortesia,
+        (select count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname='admin_acao'
+           and has_function_privilege('anon', p.oid, 'execute')) as anon_executa,
+        (select count(*) from public.assinaturas where stripe_subscription_id is not null) as contas_com_stripe,
+        (select count(*) from public.assinaturas where status = 'cortesia' and stripe_subscription_id is not null and cancela_em is null) as cortesia_com_stripe_viva""",
     # A recusa nova está na admin_acao? Quem já está em cortesia com assinatura viva na Stripe (cancelar à mão)? Só leitura.
     "cortesiastripe": """select
         (select count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname='admin_acao'
