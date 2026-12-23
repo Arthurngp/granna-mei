@@ -100,6 +100,8 @@ export interface DepsAvisos {
   fecharPergunta?: (telefone: string, contaId: string) => Promise<void>
   /** Clientes com WhatsApp verificado cujo teste grátis termina hoje ou amanhã (aviso de fim de teste, ver abaixo). */
   emTeste?: (hoje: string, amanha: string) => Promise<PerfilAviso[]>
+  /** O chip está conectado? Sem isso o aviso de fim do teste tenta enviar mesmo com o WhatsApp caído. */
+  gatewayConectado?: () => Promise<boolean>
 }
 
 /* ---------- relógio de São Paulo ---------- */
@@ -409,6 +411,11 @@ export async function rodarAvisosTeste(d: DepsAvisos, cfg: ConfigTeste, agora = 
       if (cfg.modo === 'ensaio') {
         log.push(`ensaio: avisaria (${quando === 'hoje' ? 'último dia' : 'termina amanhã'}) a ${mascarar(tel)}`)
         continue
+      }
+      // Chip caído: não tenta, senão cada pessoa gasta as 3 tentativas do dia e fica sem aviso mesmo depois que ele volta.
+      if (d.gatewayConectado && !(await d.gatewayConectado())) {
+        log.push('WhatsApp fora de CONNECTED: nenhum aviso de fim do teste enviado')
+        break
       }
       const ganhas = await d.reservar(p.id, tel, [{ chave, referencia: a.trial_fim }])
       if (!ganhas.includes(chave)) continue
