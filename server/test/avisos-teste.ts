@@ -168,6 +168,22 @@ await caso('configuração: horas inválidas voltam ao padrão e o painel vem de
   assert.deepEqual([c.de, c.ate, c.painelUrl], ['09:00', '18:30', 'https://x.com/painel'])
 })
 
+await caso('chip caído: não tenta nem gasta tentativa; quando volta, o aviso sai no mesmo dia', async () => {
+  novo()
+  const f = fake([{}], { falharEnvio: true })
+  let conectado = false
+  f.deps.gatewayConectado = async () => conectado
+  let log: string[] = []
+  for (let i = 0; i < 5; i++) log = await A.rodarAvisosTeste(f.deps, CFG(), em(`10:0${i}`, HOJE))
+  assert.equal(A.estadoTeste.falhas, 0, 'nenhuma tentativa gasta com o chip fora')
+  assert.equal(f.ledger.size, 0, 'nada reservado')
+  assert.match(log.join(), /fora de CONNECTED/)
+  conectado = true
+  f.deps.enviar = async (tel, texto) => void f.enviados.push({ tel, texto })
+  await A.rodarAvisosTeste(f.deps, CFG(), em('11:00', HOJE))
+  assert.equal(f.enviados.length, 1)
+})
+
 await caso('falha no envio: solta a reserva e tenta de novo no minuto seguinte, no máximo 3 vezes por dia', async () => {
   novo()
   const f = fake([{}], { falharEnvio: true })

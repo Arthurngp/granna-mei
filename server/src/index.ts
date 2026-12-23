@@ -458,7 +458,7 @@ export function iniciar(porta = PORTA) {
   srv.listen(porta, () => console.log(`Granninha ouvindo na porta ${porta}`))
   // Aviso de conta vencendo (fase f4). Corre à parte do batimento porque dorme entre um envio e outro, e isso
   // não pode atrasar o resto. Desligado por padrão: AVISOS=ensaio | piloto | todos (ver avisos.ts).
-  const depsAvisos = depsAvisosDoBanco(sb, enviarTexto)
+  const depsAvisos = { ...depsAvisosDoBanco(sb, enviarTexto), gatewayConectado: async () => (await statusSessao()).estado === 'CONNECTED' }
   const depsResumo = depsResumoDoBanco(sb, enviarTexto)
   const depsRepor = depsReporDoBanco(sb)
   // Lembretes de retenção (quem nunca mandou nada e quem parou de usar). Desligados até o Arthur ligar no admin; ver retencao.ts.
