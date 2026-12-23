@@ -304,7 +304,8 @@ export async function rodarAvisos(d: DepsAvisos, cfg: ConfigAvisos, agora = new 
  *
  * Diferente do aviso de conta vencendo, este roda SOZINHO, ligado por padrão: o Arthur pediu que fosse autônomo.
  * AVISOS_TESTE=off desliga tudo; =ensaio só escreve no log o que enviaria. As travas são as mesmas: um aviso por
- * pessoa e dia (reserva atômica na tabela `avisos`, com chave própria `teste:`), envios espaçados, teto por ciclo,
+ * pessoa e dia (reserva atômica na tabela `avisos`, com chave própria `teste:`), UM envio por vez com minutos de intervalo
+ * (na oferta até 31/12/2026 todos os testes acabam no mesmo dia: a 15 por minuto o número dispararia em rajada e seria banido),
  * no máximo 3 falhas por pessoa por dia, nunca à noite. Só conta com WhatsApp verificado e que não pediu exclusão.
  * Quem já assinou (status ativa) não é avisado: só `trial`.
  */
@@ -315,8 +316,8 @@ export interface ConfigTeste {
   /** Os avisos saem entre estas horas (São Paulo): cobre reinício do serviço sem acordar ninguém. */
   de: string
   ate: string
-  maxPorCiclo: number
-  espacoMs: number
+  /** Minutos entre um aviso e o seguinte. Com 2, cabem 330 por dia na janela de 09:00 a 20:00. */
+  esperaMin: number
   painelUrl: string
 }
 
@@ -327,8 +328,7 @@ export function lerConfigTeste(e: Record<string, string | undefined> = process.e
     modo: m === 'off' || m === 'ensaio' ? m : 'todos',
     de: hora(e.AVISOS_TESTE_DE, '09:00'),
     ate: hora(e.AVISOS_TESTE_ATE, '20:00'),
-    maxPorCiclo: num(e.AVISOS_MAX_POR_CICLO, 15),
-    espacoMs: num(e.AVISOS_ESPACO_MS, 5000),
+    esperaMin: num(e.AVISOS_TESTE_ESPERA_MIN, 2),
     painelUrl: (e.PAINEL_URL ?? 'https://granninha.com.br/painel').replace(/\/+$/, ''),
   }
 }
@@ -337,6 +337,8 @@ export const estadoTeste = {
   rodando: false,
   modo: 'todos' as ModoTeste,
   ultimoCiclo: null as string | null,
+  // shortcut: vive na memória, então um reinício libera um envio antes da hora, e não enxerga os outros avisos do mesmo chip; passar a ler de `avisos` (como retencao-banco.ts movimento) se isso pesar.
+  ultimoEnvio: 0,
   enviados: 0,
   falhas: 0,
   ultimoErro: null as string | null,
@@ -348,6 +350,7 @@ export function zerarEstadoTeste() {
   estadoTeste.rodando = false
   estadoTeste.modo = 'todos'
   estadoTeste.ultimoCiclo = null
+  estadoTeste.ultimoEnvio = 0
   estadoTeste.enviados = 0
   estadoTeste.falhas = 0
   estadoTeste.ultimoErro = null
@@ -385,8 +388,8 @@ export async function rodarAvisosTeste(d: DepsAvisos, cfg: ConfigTeste, agora = 
     const ini = minutos(cfg.de) ?? 9 * 60
     const fim = Math.min(minutos(cfg.ate) ?? 20 * 60, LIMITE_NOITE_MIN)
     if (min < ini || min > fim) return log
+    if (cfg.modo === 'todos' && agora.getTime() - estadoTeste.ultimoEnvio < cfg.esperaMin * 60_000) return log
     const perfis = await d.emTeste(hoje, amanha)
-    let usados = 0
     for (const p of perfis) {
       const a = p.assinatura
       if (p.exclusao_em || !a || a.status !== 'trial' || !a.trial_fim) continue
@@ -396,10 +399,6 @@ export async function rodarAvisosTeste(d: DepsAvisos, cfg: ConfigTeste, agora = 
       if (f && f.dia === hoje && f.n >= MAX_FALHAS_DIA) continue
       const chave = chaveTeste(p.id, a.trial_fim, quando)
       if ((await d.jaAvisadas(p.id, [chave])).has(chave)) continue
-      if (usados >= cfg.maxPorCiclo) {
-        log.push('teto de envios por ciclo atingido: o resto fica para o minuto seguinte')
-        break
-      }
       const tel = await d.telefoneDe(p)
       if (!tel) {
         // Nunca escreveu para o número atual: não recebe (contato frio). Uma linha de log por pessoa e dia, não uma por minuto.
@@ -411,11 +410,10 @@ export async function rodarAvisosTeste(d: DepsAvisos, cfg: ConfigTeste, agora = 
         log.push(`ensaio: avisaria (${quando === 'hoje' ? 'último dia' : 'termina amanhã'}) a ${mascarar(tel)}`)
         continue
       }
-      // Espera ANTES de reservar: se o processo morrer dormindo, nada fica reservado sem ter saído.
-      if (usados > 0) await d.esperar(cfg.espacoMs + Math.floor(Math.random() * 3000))
       const ganhas = await d.reservar(p.id, tel, [{ chave, referencia: a.trial_fim }])
       if (!ganhas.includes(chave)) continue
-      usados++
+      // Marca antes de enviar: envio que falhou pode ter saído mesmo assim, e também conta para o intervalo.
+      estadoTeste.ultimoEnvio = agora.getTime()
       try {
         await d.enviar(tel, textoFimDoTeste(p.nome, quando, cfg.painelUrl))
         await d.concluir(p.id, [chave], true)
@@ -429,6 +427,7 @@ export async function rodarAvisosTeste(d: DepsAvisos, cfg: ConfigTeste, agora = 
         estadoTeste.falhasPorPessoa.set(p.id, { dia: hoje, n: antes && antes.dia === hoje ? antes.n + 1 : 1 })
         log.push(`falha ao avisar o fim do teste a ${mascarar(tel)}: ${estadoTeste.ultimoErro}`)
       }
+      break // um por ciclo: o próximo sai depois de `esperaMin`
     }
   } catch (e) {
     estadoTeste.ultimoErro = erroSeguro((e as Error).message)
