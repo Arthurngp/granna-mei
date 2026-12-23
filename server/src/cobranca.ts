@@ -14,8 +14,8 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import type Stripe from 'stripe'
 import { falhou, sb } from './banco.ts'
 import { cors, ORIGENS } from './admin.ts'
-import { ASSINATURA_VIVA, stripe } from './cobranca-stripe.ts'
-import { CHAVE_PRECO, ehPrecoDaGranninha, linhaDeFatura, mapear, planoValido, trialEndDoCheckout, type Plano, type SubResumo } from './cobranca-regras.ts'
+import { ASSINATURA_VIVA, cancelarAssinaturaDe, stripe } from './cobranca-stripe.ts'
+import { CHAVE_PRECO, dataSP, ehPrecoDaGranninha, linhaDeFatura, mapear, planoValido, trialEndDoCheckout, type Plano, type SubResumo } from './cobranca-regras.ts'
 
 class ErroCobranca extends Error {
   constructor(
@@ -247,6 +247,27 @@ export async function sincronizar(s: Stripe, subId: string, dica?: string | null
   falhou(up.error, 'gravar assinatura')
   console.log(`[cobranca] ${userId.slice(0, 8)} · Stripe ${sub.status} → ${m ? m.status : 'sem mudança'}`)
   return userId
+}
+
+/**
+ * O admin vai bloquear a conta: cancela a assinatura na Stripe na hora (sem reembolso). Sem isso o cartão segue sendo cobrado e o
+ * próximo pagamento aprovado desbloqueia a conta sozinho. Grava o resultado já, sem esperar o aviso da Stripe, e encerra o teste
+ * grátis que restava: o aviso de "cancelada" chega depois do bloqueio e devolveria a conta ao trial prometido (ver `mapear`).
+ */
+export async function cancelarParaBloquear(userId: string): Promise<'nada' | 'cancelada'> {
+  const r = await cancelarAssinaturaDe(sb, userId, 'por isso a conta NÃO foi bloqueada')
+  const s = stripe()
+  const id = s ? (await lerAssinatura(userId))?.stripe_subscription_id : null
+  if (!s || !id) return r
+  // Mesmo sem nada a cancelar: se um aviso da Stripe se perdeu, o banco ainda diz "ativa" e a trava do banco recusaria o bloqueio para sempre.
+  await sincronizar(s, id, userId).catch((e) => {
+    if ((e as { code?: string }).code !== 'resource_missing') throw e
+  })
+  if (r !== 'cancelada') return r
+  const ontem = dataSP(Date.now() / 1000 - 86_400)
+  const fim = (await lerAssinatura(userId))?.trial_fim
+  if (fim && fim > ontem) falhou((await sb.from('assinaturas').update({ trial_fim: ontem }).eq('user_id', userId)).error, 'encerrar o teste da conta bloqueada')
+  return r
 }
 
 async function registrarFatura(inv: Stripe.Invoice, userId: string) {

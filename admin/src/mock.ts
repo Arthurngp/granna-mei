@@ -622,5 +622,6 @@ function mockSimulador(caminho: string, c: Record<string, string | boolean | nul
     m.msgs.delete(n)
     return { zerado: true }
   }
+  if (caminho === '/admin/cancelar-assinatura') return { resultado: 'nada' }
   return Promise.reject(new Error('Rota desconhecida no modo de exemplo'))
 }

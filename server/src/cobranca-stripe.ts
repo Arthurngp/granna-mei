@@ -27,7 +27,7 @@ export const ASSINATURA_VIVA = ['trialing', 'active', 'past_due', 'unpaid']
  * parar com mensagem do que apagar a conta e seguir cobrando em silêncio.
  * Sem Stripe ligada, ou sem assinatura na Stripe, não faz nada.
  */
-export async function cancelarAssinaturaDe(sb: SupabaseClient, userId: string): Promise<'nada' | 'cancelada'> {
+export async function cancelarAssinaturaDe(sb: SupabaseClient, userId: string, consequencia = 'por isso a conta NÃO foi excluída'): Promise<'nada' | 'cancelada'> {
   const s = stripe()
   if (!s) return 'nada'
   const a = await sb.from('assinaturas').select('stripe_subscription_id').eq('user_id', userId).maybeSingle()
@@ -44,7 +44,7 @@ export async function cancelarAssinaturaDe(sb: SupabaseClient, userId: string): 
   } catch (e) {
     const err = e as { code?: string; statusCode?: number; message: string }
     if (err.code === 'resource_missing' || err.statusCode === 404) return 'nada'
-    throw new Error(`não consegui cancelar a assinatura na Stripe (${id}), por isso a conta NÃO foi excluída: ${err.message}`)
+    throw new Error(`não consegui cancelar a assinatura na Stripe (${id}), ${consequencia}: ${err.message}`)
   }
 }
 
