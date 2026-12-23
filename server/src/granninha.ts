@@ -1365,7 +1365,13 @@ async function importar(userId: string, ctx: Contexto, ts: Transacao[], tipo: Or
       intencao: 'acoes', pergunta: null, correcao: null, falta: null,
       acoes: [{ tipo_acao: 'lancamento', movimento: t.movimento, valor: t.valor, descricao: t.descricao, categoria_id: null, carteira_id: padrao, carteira_destino_id: null, meio: null, data, pessoal: false, vencimento: null, dia_do_mes: null, parcelas: null, conta_id: null, talvez_pessoal: false }],
     }, { perguntarMeio: false })
-    acoes.push(...base.acoes)
+    // Débito de valor diferente do de uma conta em aberto de nome parecido: aqui não dá para perguntar uma a uma, então anota o que o extrato
+    // mostra e deixa a conta aberta (a opção 2 da pergunta da conversa). Dar baixa quitaria R$ 39,90 com um débito de R$ 55,90.
+    acoes.push(...base.acoes.map((a): Acao => {
+      if (!a.baixaDiferente) return a
+      const { baixaDiferente: _b, ...resto } = a
+      return { ...resto, tipo_acao: 'lancamento', conta_id: null }
+    }))
   }
   if (!acoes.length) return { status: 'ok', resposta: 'Conferi de novo e tudo desse extrato já tá anotado. Não precisei mexer em nada.', efeitos: {}, intencao: 'extrato', texto: 'importar extrato', tokens }
   const r = await executar(userId, ctx, acoes, tipo, anexo)

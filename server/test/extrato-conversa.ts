@@ -131,6 +131,19 @@ await caso('com o extrato esperando, "paguei 120 de luz, tá anotado?" é um lan
   assert.ok(lancsU1().some((l) => Number(l.valor) === 120), 'o lançamento de 120 foi engolido')
 })
 
+await caso('extrato com valor diferente do de uma conta em aberto de mesmo nome: anota o valor do extrato e NÃO baixa a conta', async () => {
+  E.tabelas.contas.push({ user_id: U1, id: 'net', tipo: 'pagar', descricao: 'Netflix', valor: 39.9, vencimento: '2026-11-22', status: 'aberta' })
+  ia.documento = extrato([T('Netflix', 55.9, 'saida', '2026-11-21'), T('Padaria', 12, 'saida', '2026-11-21')])
+  await msgFoto('extrato.jpg')
+  assert.match(await msg('sim'), /anotei os 2 que faltavam/)
+  const l = lancsU1()
+  assert.equal(l.length, 2)
+  assert.ok(l.some((x) => Number(x.valor) === 55.9), 'anotou o valor do extrato')
+  const c = E.tabelas.contas.find((x) => x.id === 'net')!
+  assert.equal(c.status, 'aberta', 'a conta de R$ 39,90 foi quitada por um débito de R$ 55,90')
+  assert.equal(c.lancamento_id ?? null, null)
+})
+
 await caso('"deixa" recusa sem anotar nada', async () => {
   ia.documento = extrato()
   await msgFoto('extrato.jpg')
