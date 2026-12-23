@@ -192,14 +192,21 @@ function FichaCliente({ c, fechar, mudou }: { c: Cliente | null; fechar: () => v
   const executar = async (a: string) => {
     setErro('')
     setOcupado(true)
+    let cancelouStripe = false
     try {
+      if (a === 'bloquear') {
+        if (motivo.trim().length < 3) throw new Error('motivo')
+        // Antes de bloquear, o servidor cancela a assinatura na Stripe: cliente bloqueado não pode seguir sendo cobrado.
+        const st = await api<{ resultado: string }>('/admin/cancelar-assinatura', { method: 'POST', body: JSON.stringify({ user_id: c.id, motivo: motivo.trim() }) })
+        cancelouStripe = st.resultado === 'cancelada'
+      }
       const r = await rpc<{ situacao: string; trial_fim?: string | null }>('admin_acao', { p_user: c.id, p_acao: a, p_motivo: motivo.trim(), p_dias: Number(dias) || 0 })
       // Desfazer cortesia pode devolver a conta a um teste que já acabou: o cliente fica sem acesso e o admin precisa saber disso na hora.
       const semAcesso = a === 'desfazer_cortesia' && r.situacao === 'trial' && !!r.trial_fim && r.trial_fim < hojeSP()
       avisar(
         a === 'desfazer_cortesia'
           ? `Cortesia desfeita. Situação agora: ${NOME_SITUACAO[r.situacao] ?? r.situacao}.${semAcesso ? ' O teste já tinha vencido, então o cliente está sem acesso até pagar.' : ''}`
-          : `Feito. Situação agora: ${NOME_SITUACAO[r.situacao] ?? r.situacao}`,
+          : `Feito. Situação agora: ${NOME_SITUACAO[r.situacao] ?? r.situacao}.${cancelouStripe ? ' A assinatura na Stripe foi cancelada (sem reembolso).' : ''}`,
       )
       mudou()
       fechar()

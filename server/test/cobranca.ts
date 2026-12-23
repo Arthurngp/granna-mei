@@ -25,7 +25,7 @@ process.env.STRIPE_WEBHOOK_SECRET = 'whsec_teste'
 
 const { sb } = await import('../src/banco.ts')
 const regras = await import('../src/cobranca-regras.ts')
-const { rotaCobranca, bloquearAtrasadas } = await import('../src/cobranca.ts')
+const { rotaCobranca, bloquearAtrasadas, cancelarParaBloquear } = await import('../src/cobranca.ts')
 const { stripe, trocarStripeParaTeste, cancelarAssinaturaDe } = await import('../src/cobranca-stripe.ts')
 const { dataSP, mapear, trialEndDoCheckout, linhaDeFatura, MIN_TRIAL_MS } = regras
 
@@ -438,6 +438,29 @@ await caso('excluir conta: se a Stripe falhar, a exclusão PARA (erro), em vez d
   ;(s.subscriptions as any).cancel = async () => { throw Object.assign(new Error('Stripe fora do ar'), { statusCode: 500 }) }
   await assert.rejects(() => cancelarAssinaturaDe(sb as any, 'u-1'), /NÃO foi excluída/)
   ;(s.subscriptions as any).cancel = original
+})
+
+await caso('admin bloqueia quem paga: cancela na Stripe, e o aviso de "cancelada" que chega depois NÃO devolve a conta ao teste', async () => {
+  zerar({ status: 'ativa', stripe_subscription_id: 'sub_1', stripe_customer_id: 'cus_1', trial_fim: dias(10) })
+  subs.sub_1 = sub1({ status: 'active' })
+  chamadas.canceladas.length = 0
+  assert.equal(await cancelarParaBloquear('u-1'), 'cancelada')
+  assert.deepEqual(chamadas.canceladas, ['sub_1'])
+  assert.notEqual(tabelas.assinaturas[0].status, 'ativa', 'o banco já sabe do cancelamento, sem esperar o aviso')
+  tabelas.assinaturas[0].status = 'bloqueada' // o que o admin_acao grava em seguida
+  await webhook('customer.subscription.deleted', subs.sub_1)
+  assert.equal(tabelas.assinaturas[0].status, 'bloqueada')
+})
+
+await caso('admin bloqueia: aviso da Stripe perdido (banco diz ativa, Stripe já cancelou) é acertado; quem nunca assinou não chama a Stripe', async () => {
+  zerar({ status: 'ativa', stripe_subscription_id: 'sub_1', stripe_customer_id: 'cus_1', trial_fim: dias(-5) })
+  subs.sub_1 = sub1({ status: 'canceled' })
+  chamadas.canceladas.length = 0
+  assert.equal(await cancelarParaBloquear('u-1'), 'nada')
+  assert.equal(tabelas.assinaturas[0].status, 'bloqueada')
+  zerar()
+  assert.equal(await cancelarParaBloquear('u-1'), 'nada')
+  assert.deepEqual(chamadas.canceladas, [])
 })
 
 await caso('desligada (sem STRIPE_SECRET_KEY): abrir devolve 503 com o aviso de sempre; webhook também', async () => {

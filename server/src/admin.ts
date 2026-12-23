@@ -8,6 +8,7 @@ import { desvincularSessao, garantirSessao, qrDaSessao, statusSessao } from './g
 import { criarTroca, depsReais, tratarTroca } from './trocar-whatsapp.ts'
 import { ErroExclusao, excluirContaDefinitivo } from './excluir.ts'
 import { numeroDeAviso } from './alerta.ts'
+import { cancelarParaBloquear } from './cobranca.ts'
 import { rotaSimulador, type Receber } from './simulador-rotas.ts'
 import { adicionarChave, definirChaveAtiva, depsReais as depsIA, ErroConfig, listar as listarIA, removerChave, salvarModelo, salvarModeloCliente } from './ia-config-admin.ts'
 
@@ -168,6 +169,22 @@ export async function rotaAdmin(req: IncomingMessage, res: ServerResponse, camin
     } catch (e) {
       if (e instanceof ErroExclusao) json(res, e.status, { erro: e.message })
       else json(res, 500, { erro: `Não foi possível excluir: ${(e as Error).message}` })
+    }
+    return true
+  }
+  // Chamada pelo admin ANTES de bloquear: a assinatura viva na Stripe é cancelada na hora, senão o cliente bloqueado segue pagando.
+  if (req.method === 'POST' && caminho === '/admin/cancelar-assinatura') {
+    const b = JSON.parse((await corpo()) || '{}') as { user_id?: string; motivo?: string }
+    if (!b.user_id) return json(res, 400, { erro: 'user_id obrigatório' }), true
+    try {
+      const resultado = await cancelarParaBloquear(b.user_id)
+      if (resultado === 'cancelada') {
+        const aud = await sb.from('admin_auditoria').insert({ admin_id: admin, acao: 'cancelar_assinatura_stripe', alvo_user_id: b.user_id, detalhes: { motivo: b.motivo ?? '' } })
+        falhou(aud.error, 'registrar o cancelamento na auditoria')
+      }
+      json(res, 200, { resultado })
+    } catch (e) {
+      json(res, 502, { erro: (e as Error).message })
     }
     return true
   }
