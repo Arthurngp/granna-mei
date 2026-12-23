@@ -284,6 +284,26 @@ await caso('depois de 3 falhas no mesmo dia para a mesma pessoa, para até amanh
   assert.equal(g.enviados.length, 1)
 })
 
+await caso('chip caído: não tenta nem gasta as 3 falhas do dia; quando ele volta, o aviso sai no mesmo dia', async () => {
+  novo()
+  const f = fake([{}, { id: 'u2' }], { u1: [conta('c1', 'Aluguel', 900, HOJE)], u2: [conta('c2', 'Luz', 150, HOJE)] })
+  let conectado = false
+  f.deps.gatewayConectado = async () => conectado
+  let log: string[] = []
+  for (let m = 0; m < 5; m++) {
+    A.estado.semNovidadeAte.clear()
+    log = await A.rodarAvisos(f.deps, CFG(), em(`09:0${m}`))
+  }
+  assert.equal(f.enviados.length, 0)
+  assert.equal(A.estado.falhas, 0, 'cada ciclo com o chip fora gastou uma tentativa')
+  assert.equal(f.ledger.size, 0, 'ficou reserva de aviso que não saiu')
+  assert.match(log.join(' | '), /fora de CONNECTED/)
+  conectado = true
+  A.estado.semNovidadeAte.clear()
+  await A.rodarAvisos(f.deps, CFG(), em('09:05'))
+  assert.equal(f.enviados.length, 2, 'o aviso não saiu depois que o chip voltou')
+})
+
 await caso('fuso: 21:00 em São Paulo já é dia seguinte em UTC, e vale a data de São Paulo', async () => {
   novo()
   const f = fake([{ lembrete_hora: '21:00' }], { u1: [conta('c1', 'Aluguel', 900, HOJE)] })
