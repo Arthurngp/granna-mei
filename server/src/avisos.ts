@@ -264,6 +264,11 @@ export async function rodarAvisos(d: DepsAvisos, cfg: ConfigAvisos, agora = new 
         continue
       }
 
+      // Chip caído: não tenta, senão cada pessoa gasta as 3 falhas do dia e fica sem aviso mesmo depois que ele volta (o ciclo é por minuto).
+      if (d.gatewayConectado && !(await d.gatewayConectado())) {
+        log.push('WhatsApp fora de CONNECTED: nenhum aviso de conta vencendo enviado')
+        break
+      }
       // Espera ANTES de reservar: se o processo morrer dormindo, nada fica reservado sem ter saído.
       if (usados > 0) await d.esperar(cfg.espacoMs + Math.floor(Math.random() * 3000))
       const ganhas = new Set(await d.reservar(p.id, tel, novas.map((x) => ({ chave: x.chave, referencia: x.c.vencimento }))))
