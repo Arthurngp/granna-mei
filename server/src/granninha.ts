@@ -1245,6 +1245,9 @@ async function conversar(cliente: { id: string; nome: string; negocio?: string }
   if (it.intencao === 'corrigir') {
     const ult = await ultimaComEfeito(cliente.id)
     if (!ult) return { status: 'ok', resposta: 'Não achei o lançamento para corrigir. Me manda de novo do jeito certo?', efeitos: {}, intencao: 'corrigir', texto, tokens }
+    // Só se corrige um registro comum. Importação de extrato ou fatura, edição ou apagamento têm vários efeitos ou outro formato: reverter a
+    // mensagem inteira e regravar UM lançamento apagaria os outros (12 do extrato viravam 1) ou deixaria o valor em dobro.
+    if (ult.intencao !== 'acoes' && ult.intencao !== 'corrigir') return { status: 'ok', resposta: MSG.corrigirNaoServe(textoParaMostrar(ult.texto)), efeitos: {}, intencao: 'corrigir', texto, tokens }
     const novo = `${ult.texto}\nCorreção: ${it.correcao ?? texto}`
     const it2 = await interpretar(novo, ctx)
     soma(it2.uso)
@@ -1252,6 +1255,8 @@ async function conversar(cliente: { id: string; nome: string; negocio?: string }
       return { status: 'pergunta', resposta: it2.perguntar ?? 'Não entendi a correção. Responda DESFAZER e me mande de novo do jeito certo.', efeitos: {}, intencao: 'corrigir', texto, tokens }
     }
     const antes = await lancsDe(cliente.id, ult.efeitos.lancamentos ?? [])
+    // A mensagem tinha vários lançamentos e a releitura devolveu outra quantidade: regravar perderia ou criaria lançamento.
+    if (antes.length > 1 && it2.acoes.length !== antes.length) return { status: 'ok', resposta: MSG.corrigirNaoServe(textoParaMostrar(ult.texto)), efeitos: {}, intencao: 'corrigir', texto, tokens }
     // A data dita na correção sai do código: a IA reinterpretando o texto inteiro devolvia a data de hoje. Compra no cartão fica com a IA
     // (a fatura depende da data e já foi calculada).
     const dataDita = dataDaCorrecao(it.correcao ?? texto, hoje)
