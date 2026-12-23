@@ -184,6 +184,17 @@ await caso('chip caído: não tenta nem gasta tentativa; quando volta, o aviso s
   assert.equal(f.enviados.length, 1)
 })
 
+await caso('o aviso saiu mas marcar como enviado falhou: a reserva fica e o ciclo seguinte NÃO manda de novo', async () => {
+  novo()
+  const f = fake([{}])
+  const original = f.deps.concluir
+  f.deps.concluir = async (u, chaves, ok) => (ok ? Promise.reject(new Error('banco fora')) : original(u, chaves, ok))
+  for (let i = 0; i < 4; i++) await A.rodarAvisosTeste(f.deps, CFG(), em(`10:0${i * 3}`, HOJE))
+  assert.equal(f.enviados.length, 1, 'mandou de novo uma mensagem que já tinha saído')
+  assert.equal(A.estadoTeste.falhas, 0, 'contou como falha de envio')
+  assert.equal(f.ledger.size, 1, 'a reserva foi solta')
+})
+
 await caso('falha no envio: solta a reserva e tenta de novo no minuto seguinte, no máximo 3 vezes por dia', async () => {
   novo()
   const f = fake([{}], { falharEnvio: true })

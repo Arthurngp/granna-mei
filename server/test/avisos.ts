@@ -284,6 +284,20 @@ await caso('depois de 3 falhas no mesmo dia para a mesma pessoa, para até amanh
   assert.equal(g.enviados.length, 1)
 })
 
+await caso('o aviso saiu mas marcar como enviado falhou: a reserva fica e o ciclo seguinte NÃO manda de novo', async () => {
+  novo()
+  const f = fake([{}], { u1: [conta('c1', 'Aluguel', 900, HOJE)] })
+  const original = f.deps.concluir
+  f.deps.concluir = async (u, chaves, ok) => (ok ? Promise.reject(new Error('banco fora')) : original(u, chaves, ok))
+  for (let m = 0; m < 4; m++) {
+    A.estado.semNovidadeAte.clear()
+    await A.rodarAvisos(f.deps, CFG(), em(`09:0${m}`))
+  }
+  assert.equal(f.enviados.length, 1, 'mandou de novo um aviso que já tinha saído')
+  assert.equal(A.estado.falhas, 0, 'contou como falha de envio')
+  assert.equal(f.ledger.get(`venc:u1:c1:${HOJE}`), 'enviando', 'a reserva foi solta')
+})
+
 await caso('chip caído: não tenta nem gasta as 3 falhas do dia; quando ele volta, o aviso sai no mesmo dia', async () => {
   novo()
   const f = fake([{}, { id: 'u2' }], { u1: [conta('c1', 'Aluguel', 900, HOJE)], u2: [conta('c2', 'Luz', 150, HOJE)] })

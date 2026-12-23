@@ -254,7 +254,7 @@ export async function rodarRetencao(d: DepsRetencao, agora = new Date()): Promis
           if (!(await d.reservar(c.user_id, cfg.regra, et, tel))) continue
           try {
             await d.enviar(tel, montarTextoRetencao(passo.texto, c.nome))
-            await d.concluir(c.user_id, cfg.regra, et, true)
+            await d.concluir(c.user_id, cfg.regra, et, true).catch((e2) => log.push(`enviado, mas não consegui marcar (a reserva fica, não reenvia): ${(e2 as Error).message}`))
             estado.enviados++
             estado.falhasSeguidas = 0
             estado.ultimoEnvioMs = agora.getTime()
