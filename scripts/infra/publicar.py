@@ -72,6 +72,8 @@ def api(metodo, caminho, corpo=None, timeout=120):
             return e.code, json.loads(b)
         except Exception:
             return e.code, b[:300]
+    except OSError as e:  # URLError, timeout, conexão derrubada: sem isso vira traceback com a tag nova já gravada e sem rollback
+        return 0, str(e)[:300]
 
 
 def gh(*args):
@@ -90,7 +92,7 @@ def http(url):
 
 def uuid_do_app(nome):
     s, apps = api("GET", "/applications")
-    if s >= 300:
+    if s == 0 or s >= 300:
         sys.exit("não consegui listar os apps no Coolify (%s)" % s)
     for a in apps:
         if a.get("name") == nome:
@@ -133,10 +135,10 @@ def conferir_commit(app, commit):
 
 def trocar(uuid, app, tag):
     s, r = api("PATCH", "/applications/" + uuid, {"docker_registry_image_tag": tag})
-    if s >= 300:
+    if s == 0 or s >= 300:
         return False, "não consegui gravar a tag (%s %s)" % (s, r)
     s, r = api("POST", "/deploy?uuid=%s&force=true" % uuid)  # a Coolify passou a exigir POST aqui (405 com GET, em 2026-12-05)
-    if s >= 300 or not isinstance(r, dict) or not r.get("deployments"):
+    if s == 0 or s >= 300 or not isinstance(r, dict) or not r.get("deployments"):
         return False, "o Coolify recusou o deploy (%s %s)" % (s, r)
     deploy = r["deployments"][0]["deployment_uuid"]
     # "app rodando e URL 200" NÃO prova nada: se a imagem nova falhar, o Coolify mantém o container ANTIGO. Vale o estado do deploy.
@@ -174,7 +176,10 @@ def main():
         else:
             commit = imagem_mais_recente(app)
         tag = "sha-" + commit[:7]
-    atual = (api("GET", "/applications/" + uuid)[1] or {}).get("docker_registry_image_tag")
+    s, info = api("GET", "/applications/" + uuid)
+    if s == 0 or s >= 300 or not isinstance(info, dict):
+        sys.exit("não consegui ler o app no Coolify (%s): sem a versão atual não há para onde voltar" % s)
+    atual = info.get("docker_registry_image_tag")
     if atual == tag:
         print("%s já está em %s: nada a fazer" % (app, tag))
         return

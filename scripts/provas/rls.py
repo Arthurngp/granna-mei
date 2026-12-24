@@ -94,9 +94,12 @@ try:
 
     print('6. o teste pega o defeito? (desligo a regra de proposito e religo)')
     sql('alter table public.lancamentos disable row level security')
-    st, r = b_le()
-    pegou = len(r) > 0
-    sql('alter table public.lancamentos enable row level security')
+    try:
+        st, r = b_le()
+        pegou = len(r) > 0
+    finally:
+        # Queda de rede ou Ctrl-C aqui deixaria a tabela aberta a todos os clientes em produção.
+        sql('alter table public.lancamentos enable row level security')
     ok('sem a regra, B enxerga dados de A (o teste detecta)', pegou, r)
     st, r = b_le()
     ok('regra religada, B volta a nao ver', r == [], r)

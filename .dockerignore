@@ -1,0 +1,6 @@
+# Contexto do build do painel e do admin (a raiz do repo): arquivos que a imagem não usa e que pesavam 13 MB só de brand-src.
+brand-src
+node_modules
+**/node_modules
+.git
+.claude
