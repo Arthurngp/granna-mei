@@ -51,7 +51,7 @@ function base(): Base {
       { descricao: 'DAS atrasado', valor: 70, vencimento: '2026-11-15', tipo: 'pagar' },
       { descricao: 'Joana', valor: 300, vencimento: '2026-11-19', tipo: 'receber' },
       { descricao: 'Luz', valor: 150, vencimento: '2026-11-20', tipo: 'pagar' },
-      { descricao: 'Internet', valor: 100, vencimento: '2026-11-20', tipo: 'pagar' },
+      { descricao: 'Internet', valor: 100, vencimento: '2026-11-20', tipo: 'pagar', fixaId: 'f-int' },
       { descricao: 'Aluguel', valor: 900, vencimento: '2026-12-10', tipo: 'pagar' },
     ],
   }
@@ -292,7 +292,13 @@ caso('contas fixas: lista por dia, soma e o que ainda falta no mês', () => {
   assert.match(t, /Dia 10: Aluguel R\$ 900,00 \(já passou neste mês\)/)
   assert.match(t, /Dia 20: Internet R\$ 100,00\n/)
   assert.match(t, /Total por mês: R\$ 1\.075,90/)
-  assert.match(t, /Ainda falta pagar neste mês: R\$ 175,90/)
+  assert.match(t, /Ainda falta pagar neste mês: R\$ 100,00/, 'só a Internet está em aberto neste mês (DAS e Aluguel já foram pagos)')
+})
+
+caso('contas fixas: o aluguel ATRASADO ainda falta pagar (pelo dia do mês ele sumia da conta)', () => {
+  const b = base()
+  b.contas.push({ descricao: 'Aluguel', valor: 900, vencimento: '2026-11-10', tipo: 'pagar', fixaId: 'f-alu' })
+  assert.match(textoFixas(b, HOJE), /Ainda falta pagar neste mês: R\$ 1\.000,00/)
 })
 
 caso('sem conta fixa: ensina a cadastrar', () => {

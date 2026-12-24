@@ -8,6 +8,7 @@
  * opções numeradas; quem só tem uma conta nunca é incomodado.
  */
 import { faturaDe } from './cartao.ts'
+import { vencimentoNoMes } from './datas.ts'
 import { temNumeroDeValor, valorConfere } from './numeros.ts'
 import { jsonEstruturado, type Uso } from './openai.ts'
 import { comoDado, limparSaida, limparTextoCliente, REGRA_DADO } from './seguranca.ts'
@@ -397,14 +398,14 @@ export function conferir(texto: string, c: Contexto, r: RespostaIA, op: Opcoes =
     const fala = tira(texto)
     const pagou = /\b(paguei|pago|quitei)\b/.test(fala)
     const recebeu = /\b(recebi|recebo)\b/.test(fala)
-    const diaHoje = Number(c.hoje.slice(8, 10))
     const expandidas: AcaoIA[] = []
     for (const a of r.acoes) {
       expandidas.push(a)
-      const dia = a.dia_do_mes && a.dia_do_mes >= 1 && a.dia_do_mes <= 31 ? Math.min(a.dia_do_mes, 28) : 0
+      // O vencimento deste mês pelo dia combinado: "todo dia 30" dito no dia 29 AINDA NÃO venceu (cortar para 28 lançava o pagamento antes), e em fevereiro cai no último dia.
+      const deste = a.dia_do_mes && a.dia_do_mes >= 1 && a.dia_do_mes <= 31 ? vencimentoNoMes(c.hoje.slice(0, 7), a.dia_do_mes) : ''
       const verbo = (a.movimento ?? 'saida') === 'saida' ? pagou : recebeu
-      if (a.tipo_acao === 'recorrente' && a.valor !== null && a.valor > 0 && dia && dia <= diaHoje && verbo) {
-        expandidas.push({ ...a, tipo_acao: 'lancamento', dia_do_mes: null, parcelas: null, conta_id: null, data: `${c.hoje.slice(0, 7)}-${String(dia).padStart(2, '0')}` })
+      if (a.tipo_acao === 'recorrente' && a.valor !== null && a.valor > 0 && deste && deste <= c.hoje && verbo) {
+        expandidas.push({ ...a, tipo_acao: 'lancamento', dia_do_mes: null, parcelas: null, conta_id: null, data: deste })
       }
     }
     r = { ...r, acoes: expandidas }

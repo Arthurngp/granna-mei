@@ -7,6 +7,7 @@ import { falhou, sb } from './banco.ts'
 import type { Acao, Contexto } from './interpretar.ts'
 import { confirma } from './voz.ts'
 import { somaMeses, vencimentoNoMes } from './datas.ts'
+import { vencimentoDaFatura } from './cartao.ts'
 
 export interface Efeitos {
   lancamentos?: string[]
@@ -173,7 +174,7 @@ export async function executar(userId: string, ctx: Contexto, acoes: Acao[], ori
         })
         falhou(error, 'compra no cartão')
         ef.lancamentos!.push(lid)
-        linhas.push(`${confirma.compraCartao(brl(a.valor!))}\n${[a.descricao, nomeCat(a.categoria_id), nomeCart(a.carteira_id), quando(a.data)].filter(Boolean).join(' · ')}\nEntra na fatura de ${mesBR(a.fatura!)} (vence ${diaBR(`${a.fatura}-${String(vencCartao(a.carteira_id)).padStart(2, '0')}`)}).`)
+        linhas.push(`${confirma.compraCartao(brl(a.valor!))}\n${[a.descricao, nomeCat(a.categoria_id), nomeCart(a.carteira_id), quando(a.data)].filter(Boolean).join(' · ')}\nEntra na fatura de ${mesBR(a.fatura!)} (vence ${diaBR(vencimentoDaFatura(a.fatura!, vencCartao(a.carteira_id)))}).`)
         continue
       }
       if (a.tipo_acao === 'parcelado' && a.noCartao) {
@@ -223,10 +224,14 @@ export async function executar(userId: string, ctx: Contexto, acoes: Acao[], ori
         falhou(error, 'conta fixa')
         ef.fixas!.push(fid)
         // Próximos 3 vencimentos ainda não passados, como faz o painel.
+        // Se a mesma frase já lançou o pagamento deste mês ("paguei a internet 100 todo dia 22", dito no dia 22), a conta deste mês não nasce aberta.
+        const deste = vencimentoNoMes(ctx.hoje.slice(0, 7), dia)
+        const pagoAgora = acoes.some((x) => x.tipo_acao === 'lancamento' && !x.noCartao && x.descricao === a.descricao && x.valor === a.valor && x.data === deste)
         const contas = []
         for (let k = 0; k < 4 && contas.length < 3; k++) {
           const venc = somaMes(ctx.hoje, k, dia)
           if (venc < ctx.hoje) continue
+          if (pagoAgora && venc === deste) continue
           contas.push({ user_id: userId, id: id('c'), tipo: a.movimento === 'entrada' ? 'receber' : 'pagar', descricao: a.descricao, valor: centavos(a.valor!), vencimento: venc, status: 'aberta', categoria_id: a.categoria_id, fixa_id: fid })
         }
         const r = await sb.from('contas').insert(contas)

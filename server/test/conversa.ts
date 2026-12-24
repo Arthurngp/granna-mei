@@ -252,6 +252,23 @@ await caso('fatura com UM cartão: uma pergunta só, e o "sim" já importa nesse
   assert.equal(lancsU1().filter((l) => l.tipo === 'compra_cartao').length, 3)
 })
 
+await caso('fatura com 2 compras IGUAIS no mesmo dia e 1 já anotada: anota só a que falta (e as duas, se nenhuma estava anotada)', async () => {
+  const DUAS = { ...FATURA, transacoes: [
+    { descricao: 'Padaria', valor: 8, movimento: 'saida', data: '2026-11-05' }, { descricao: 'Padaria', valor: 8, movimento: 'saida', data: '2026-11-05' },
+  ] }
+  const compras = () => lancsU1().filter((l) => l.tipo === 'compra_cartao')
+  E.tabelas.lancamentos.push({ user_id: U1, id: 'ja-1', tipo: 'compra_cartao', valor: 8, data: '2026-11-05', carteira_id: 'cartao', descricao: 'Padaria', pessoal: false, fatura: '2026-12' })
+  ia.documento = DUAS
+  await msgPdf('fatura.pdf')
+  assert.match(await msg('sim'), /anotei/, 'respondeu que não havia nada a anotar')
+  assert.equal(compras().length, 2, 'a compra repetida de verdade foi pulada: a fatura ficou menor que a real')
+  E.tabelas.lancamentos = E.tabelas.lancamentos.filter((l) => l.user_id !== U1)
+  ia.documento = DUAS
+  await msgPdf('fatura.pdf')
+  await msg('sim')
+  assert.equal(compras().length, 2, 'sem nenhuma anotada, entram as duas')
+})
+
 await caso('fatura com um cartão: "não" não importa nada, e o número "1" também continua valendo', async () => {
   ia.documento = FATURA
   await msgPdf('fatura.pdf')
@@ -280,6 +297,16 @@ const { contextoDe } = await import('../src/banco.ts')
 const comprasAntigas = (n: number) => {
   for (let i = 0; i < n; i++) E.tabelas.lancamentos.push({ user_id: U1, id: `antiga-${String(i).padStart(4, '0')}`, tipo: 'compra_cartao', valor: 10, data: '2025-01-15', carteira_id: 'cartao', descricao: `Compra ${i}`, pessoal: false, fatura: '2025-01' })
 }
+
+await caso('compra no cartão com vencimento dia 30 numa fatura de fevereiro: a confirmação diz "vence 28/02", não "30/02"', async () => {
+  const cartao = E.tabelas.carteiras.find((c) => c.id === 'cartao')!
+  cartao.fechamento = 25
+  cartao.vencimento = 30
+  const { executar } = await import('../src/executar.ts')
+  const ctx = await contextoDe(U1, HOJE)
+  const r = await executar(U1, ctx, [{ ...acao({ valor: 50, movimento: 'saida', meio: 'credito', carteira_id: 'cartao', descricao: 'Mercado', data: '2027-01-28' }), noCartao: true, fatura: '2027-02' } as never], 'texto', null)
+  assert.match(r.linhas.join('\n'), /vence 28\/02/, r.linhas.join(' | '))
+})
 
 await caso('A11: 1200 compras já pagas e uma nova de R$ 100: a fatura em aberto é R$ 100 (é dela que sai o "paguei a fatura")', async () => {
   comprasAntigas(1200)
@@ -471,7 +498,9 @@ await caso('"paguei o aluguel, 900, todo dia N" (N já chegou): registra a fixa 
   assert.match(r, /saiu R\$ 900,00/, 'e o pagamento deste mês também')
   const pago = lancsU1().filter((l) => Number(l.valor) === 900)
   assert.equal(pago.length, 1)
-  assert.equal(pago[0].data, `${HOJE.slice(0, 7)}-${String(Math.min(dia, 28)).padStart(2, '0')}`)
+  assert.equal(pago[0].data, `${HOJE.slice(0, 7)}-${String(dia).padStart(2, '0')}`)
+  assert.equal(E.tabelas.contas.filter((c) => c.descricao === 'Aluguel do ponto' && String(c.vencimento).slice(0, 7) === HOJE.slice(0, 7)).length, 0, 'R$ 900 pagos e R$ 900 em aberto no mesmo mês')
+  assert.ok(E.tabelas.contas.some((c) => c.descricao === 'Aluguel do ponto'), 'as contas dos próximos meses nascem')
 })
 
 await caso('o prompt manda uma ação por valor quando os valores são diferentes, e soma só quantidade vezes o mesmo preço', async () => {
