@@ -1313,12 +1313,16 @@ async function importarFatura(userId: string, ctx: Contexto, ts: Transacao[], ca
       .gte('data', datas[0] ?? ctx.hoje).lte('data', datas[datas.length - 1] ?? ctx.hoje).in('valor', valores).order('id').range(de, ate),
     'fatura: duplicados',
   )
-  const existe = new Set(ja.map((l) => `${l.data}|${Number(l.valor).toFixed(2)}`))
+  // Conta um a um (como o cruzar() do extrato): com UMA compra de R$ 8 anotada, uma fatura com DUAS de R$ 8 no mesmo dia pula só uma.
+  const existe = new Map<string, number>()
+  for (const l of ja) existe.set(`${l.data}|${Number(l.valor).toFixed(2)}`, (existe.get(`${l.data}|${Number(l.valor).toFixed(2)}`) ?? 0) + 1)
   const acoes: Acao[] = []
   let pulou = 0
   for (const t of ts) {
     const data = dataDe(t, ctx.hoje)
-    if (existe.has(`${data}|${t.valor.toFixed(2)}`)) {
+    const chave = `${data}|${t.valor.toFixed(2)}`
+    if ((existe.get(chave) ?? 0) > 0) {
+      existe.set(chave, (existe.get(chave) ?? 0) - 1)
       pulou++
       continue
     }

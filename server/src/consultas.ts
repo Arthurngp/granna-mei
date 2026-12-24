@@ -27,6 +27,8 @@ export interface ContaBase {
   valor: number
   vencimento: string
   tipo: 'pagar' | 'receber'
+  /** Conta que veio de uma conta fixa (null para as avulsas). */
+  fixaId?: string | null
 }
 export interface Base {
   carteiras: CarteiraBase[]
@@ -259,8 +261,10 @@ export function textoFixas(b: Base, hoje: string): string {
   const diaHoje = Number(hoje.slice(8, 10))
   const linhas = ['Suas contas fixas:', ...fixas.map((f) => `Dia ${String(f.dia).padStart(2, '0')}: ${f.descricao} ${brl(f.valor)}${f.dia >= diaHoje ? '' : ' (já passou neste mês)'}`)]
   linhas.push(`Total por mês: ${brl(total)}`)
-  const faltam = centavosDe(fixas.filter((f) => f.dia >= diaHoje).reduce((a, f) => a + f.valor, 0))
-  if (faltam > 0 && faltam < total) linhas.push(`Ainda falta pagar neste mês: ${brl(faltam)}`)
+  // O que falta é o que está EM ABERTO neste mês, vencido ou não: o aluguel atrasado de R$ 1.000 ainda falta pagar (pelo dia do mês, ele sumia da conta).
+  const mes = hoje.slice(0, 7)
+  const faltam = centavosDe(b.contas.filter((c) => c.tipo === 'pagar' && c.fixaId && c.vencimento.slice(0, 7) === mes).reduce((a, c) => a + c.valor, 0))
+  if (faltam > 0 && faltam !== total) linhas.push(`Ainda falta pagar neste mês: ${brl(faltam)}`)
   return linhas.join('\n')
 }
 

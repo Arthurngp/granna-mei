@@ -15,7 +15,7 @@ export async function carregarBase(userId: string): Promise<Base> {
     sb.from('carteiras').select('id,nome,tipo,saldo_inicial,fechamento,vencimento').eq('user_id', userId),
     sb.from('categorias').select('id,nome').eq('user_id', userId),
     sb.from('fixas').select('descricao,valor,dia').eq('user_id', userId),
-    sb.from('contas').select('descricao,valor,vencimento,tipo').eq('user_id', userId).eq('status', 'aberta').order('vencimento').limit(500),
+    sb.from('contas').select('descricao,valor,vencimento,tipo,fixa_id').eq('user_id', userId).eq('status', 'aberta').order('vencimento').limit(500),
   ])
   falhou(carts.error, 'carteiras')
   falhou(cats.error, 'categorias')
@@ -26,6 +26,6 @@ export async function carregarBase(userId: string): Promise<Base> {
     lancs,
     categorias: cats.data ?? [],
     fixas: (fixas.data ?? []).map((f) => ({ descricao: f.descricao, valor: Number(f.valor), dia: Number(f.dia) })),
-    contas: (contas.data ?? []).map((c) => ({ descricao: c.descricao, valor: Number(c.valor), vencimento: c.vencimento, tipo: c.tipo === 'receber' ? 'receber' : 'pagar' })),
+    contas: (contas.data ?? []).map((c) => ({ descricao: c.descricao, valor: Number(c.valor), vencimento: c.vencimento, tipo: c.tipo === 'receber' ? 'receber' : 'pagar', fixaId: (c as { fixa_id?: string | null }).fixa_id ?? null })),
   }
 }

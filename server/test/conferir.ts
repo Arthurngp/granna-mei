@@ -79,6 +79,14 @@ caso('dia que ainda não chegou, ou frase sem "paguei": só a conta fixa', () =>
   const hoje = conferir('paguei a internet 100 todo dia 15', CTX, resp(acao({ tipo_acao: 'recorrente', valor: 100, descricao: 'Internet', dia_do_mes: 15, meio: 'pix' })))
   assert.deepEqual(hoje.acoes.map((x) => x.tipo_acao), ['recorrente', 'lancamento'], 'o dia de hoje já conta')
 })
+caso('"paguei ... todo dia 30": dia 30 de um mês que ainda não chegou lá NÃO lança o pagamento (cortar para 28 lançava antes); em mês curto cai no último dia', () => {
+  const R = (hoje: string) => conferir('paguei o aluguel, 900, todo dia 30', { ...CTX, hoje }, resp(acao({ tipo_acao: 'recorrente', valor: 900, descricao: 'Aluguel', dia_do_mes: 30, meio: 'pix' })))
+  assert.deepEqual(R('2026-12-29').acoes.map((x) => x.tipo_acao), ['recorrente'], 'dia 30 ainda não chegou em 29/12')
+  const fev = R('2027-02-28').acoes
+  assert.deepEqual(fev.map((x) => x.tipo_acao), ['recorrente', 'lancamento'])
+  assert.equal(fev[1].data, '2027-02-28', 'em fevereiro o dia 30 vence no último dia')
+  assert.equal(R('2026-12-30').acoes[1].data, '2026-12-30')
+})
 caso('gasto pessoal cai na retirada do dono', () => {
   assert.equal(conferir('mercado de casa 230', CTX, resp(acao({ valor: 230, pessoal: true, categoria_id: 'alimentacao' }))).acoes[0].categoria_id, 'retirada')
 })
