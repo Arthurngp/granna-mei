@@ -509,6 +509,24 @@ await caso('A9: a volta seguinte da varredura não toma por morta a mensagem que
   assert.equal(voo.has('RET-VOO'), false, 'terminou e tem que sair do em voo, senão a varredura nunca mais olha para ela')
 })
 
+await caso('retomada: as mensagens presas de um mesmo cliente voltam na ORDEM em que chegaram ("50 mercado" antes de "apaga o último")', async () => {
+  const voo = new Set<string>()
+  const ordem: string[] = []
+  const tarefas: (() => Promise<void>)[] = []
+  const mk = (id: string, texto: string, seg: number) => ({ id, telefone: NUM, tipo: 'texto', texto, erro: NA_FILA as string | null, criado_em: new Date(Date.now() - seg * 1000).toISOString(), evento: null })
+  const d = {
+    buscar: async () => [mk('B-APAGA', 'apaga o último', 3), mk('A-MERCADO', '50 mercado', 4)], // do jeito que o banco devolve: a mais nova primeiro
+    fechar: async () => true,
+    enfileirar: (_t: string, tarefa: () => Promise<void>) => void tarefas.push(tarefa),
+    processar: async (ev: { data?: { id?: string } }) => (ordem.push(String(ev?.data?.id ?? '')), { status: 'ok' }),
+    enviar: async () => {},
+    ehCliente: async () => true,
+    emVoo: () => voo,
+  }
+  const log = await varrerPresas(d as never)
+  assert.deepEqual(log.map((l) => l.split(' ')[1]), ['A-MERCADO', 'B-APAGA'], log.join(' | '))
+})
+
 srv.close()
 wa.close()
 console.log(falhas ? `\n${falhas} falha(s) de ${n + falhas}` : `\n${n} casos ok`)

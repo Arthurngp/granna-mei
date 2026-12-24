@@ -100,7 +100,8 @@ await caso('rajada "gastei" / "50" / "no mercado" vira uma mensagem só; "2" soz
 await caso('"gastei 50 dia 31/02" avisa que a data não existe e não grava', async () => {
   assert.equal(dataImpossivel('gastei 50 dia 31/02'), '31/02')
   assert.equal(dataImpossivel('foi dia 32'), 'dia 32')
-  for (const f of ['gastei 50 dia 29/02', 'dia 31/12', 'dia 5', 'gastei 50', 'paguei dia 30/04']) assert.equal(dataImpossivel(f), null, f)
+  for (const f of ['gastei 50 dia 29/02', 'dia 31/12', 'dia 5', 'gastei 50', 'paguei dia 30/04', 'paguei dia 20, 50 de luz', 'paguei dia 20 50 de luz', 'dia 5,30 de gasolina']) assert.equal(dataImpossivel(f), null, f)
+  assert.equal(dataImpossivel('gastei 50 dia 31-02'), '31/02')
   ia.regras = [[/31\/02/, acoes(acao({ valor: 50, descricao: 'Gasto', carteira_id: 'nubank' }))]]
   const r = await msg('gastei 50 dia 31/02')
   assert.match(r, /31\/02 não existe/, r)

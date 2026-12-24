@@ -281,7 +281,8 @@ export async function rodarAvisos(d: DepsAvisos, cfg: ConfigAvisos, agora = new 
       try {
         if (unica && d.abrirPergunta) perguntou = await d.abrirPergunta(p.id, tel, unica).catch(() => false)
         await d.enviar(tel, montarTexto(p, meus.map((x) => x.c), hoje, perguntou))
-        await d.concluir(p.id, meus.map((x) => x.chave), true)
+        // Já saiu: falhar ao marcar não pode soltar a reserva, senão o ciclo seguinte manda de novo (até 3 vezes no dia).
+        await d.concluir(p.id, meus.map((x) => x.chave), true).catch((e2) => log.push(`enviado, mas não consegui marcar (a reserva fica, não reenvia): ${(e2 as Error).message}`))
         estado.enviados++
         log.push(`enviado a ${mascarar(tel)} (${meus.length} conta${meus.length > 1 ? 's' : ''})`)
       } catch (e) {
@@ -428,7 +429,7 @@ export async function rodarAvisosTeste(d: DepsAvisos, cfg: ConfigTeste, agora = 
       estadoTeste.ultimoEnvio = agora.getTime()
       try {
         await d.enviar(tel, textoFimDoTeste(p.nome, quando, cfg.painelUrl))
-        await d.concluir(p.id, [chave], true)
+        await d.concluir(p.id, [chave], true).catch((e2) => log.push(`enviado, mas não consegui marcar (a reserva fica, não reenvia): ${(e2 as Error).message}`))
         estadoTeste.enviados++
         log.push(`fim do teste (${quando === 'hoje' ? 'último dia' : 'termina amanhã'}): enviado a ${mascarar(tel)}`)
       } catch (e) {

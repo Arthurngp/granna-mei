@@ -210,7 +210,7 @@ export async function rodarResumo(d: DepsResumo, cfg: ConfigResumo, agora = new 
       usados++
       try {
         await d.enviar(tel, montarResumo(p, doDia, atrasadas, hoje))
-        await d.concluir(p.id, [chave], true)
+        await d.concluir(p.id, [chave], true).catch((e2) => log.push(`enviado, mas não consegui marcar (a reserva fica, não reenvia): ${(e2 as Error).message}`))
         estadoResumo.enviados++
         estadoResumo.resolvidoNoDia.set(p.id, hoje)
         log.push(`resumo enviado a ${mascarar(tel)} (${doDia.length} de hoje, ${atrasadas.length} atrasada${atrasadas.length === 1 ? '' : 's'})`)

@@ -145,7 +145,8 @@ export interface DepsVarredura {
 export async function varrerPresas(d: DepsVarredura, agora = Date.now()): Promise<string[]> {
   const log: string[] = []
   const presas = await d.buscar(new Date(agora - TETO_MS * 4).toISOString())
-  for (const p of presas) {
+  // A busca devolve da mais nova para a mais antiga, e a fila é por telefone: "50 mercado" e depois "apaga o último" rodavam ao contrário.
+  for (const p of [...presas].sort((a, b) => (a.criado_em < b.criado_em ? -1 : a.criado_em > b.criado_em ? 1 : 0))) {
     if (d.emVoo().has(p.id)) continue
     const dec = decidir(p, agora)
     if (dec.acao === 'esperar') continue

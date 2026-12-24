@@ -29,7 +29,8 @@ export function reclamacao(texto: string): 'errado' | 'nao_funciona' | 'repetiu'
 
 /** Data que não existe no calendário ("dia 31/02", "dia 32"): devolve como a pessoa escreveu, para pedir a certa. null se não há ou se existe. */
 export function dataImpossivel(texto: string): string | null {
-  const m = /\bdia (\d{1,2})(?:\/(\d{1,2}))?\b/.exec(norm(texto).replace(/ (\d{1,2}) (\d{1,2})\b/, ' $1/$2'))
+  // Só junta dia e mês quando a pessoa escreveu "/" ou "-" entre eles: "paguei dia 20, 50 de luz" não é a data "20/50".
+  const m = /\bdia (\d{1,2})(?:[/-](\d{1,2}))?\b/.exec(texto.toLowerCase())
   if (!m) return null
   const dia = Number(m[1])
   const mes = m[2] ? Number(m[2]) : null
