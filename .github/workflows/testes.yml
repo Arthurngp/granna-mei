@@ -9,6 +9,9 @@ on:
       - 'server/**'
       - 'src/**'
       - 'site/**'
+      - 'admin/**'
+      - 'package.json'
+      - 'package-lock.json'
       - 'scripts/*.mjs'
       - '.github/workflows/testes.yml'
   workflow_dispatch:
@@ -28,6 +31,19 @@ jobs:
       - name: Conferir os tipos e rodar a bateria do servidor
         working-directory: server
         run: npm ci && npx tsc --noEmit && npm run test:sem-ia
+  # Painel e admin: erro de tipo ou de montagem passava verde e só quebrava a imagem depois do merge (auditoria de 22/12).
+  painel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Compilar o painel e o admin
+        run: npm ci && npm run build && npm run build:admin
   # O site não promete o que o sistema não faz e o JSON-LD diz o mesmo que a página (auditoria A15). Sem dependência: só o node.
   site:
     runs-on: ubuntu-latest
